@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- `skills/GEMINI.md` v1.3.0: add「七、常见失败模式」with paired code anti-examples; drop Memory / Self-Improving sections (dangling `self-improving` skill reference, same contract repeated 3x, daily notes stale since 2026-04); restore 设计原则 / Colocation / 编码前置思维守卫; add「多代理资源安全」(≤10 concurrent subagents, no recursive spawning)
 - spec-driven-dev: weaken description trigger — fires only on explicit request for the full SDD workflow or mention of `spec-driven-dev`/`--auto`; bare words like spec/plan/epic no longer trigger
 - remove Spec Driven Dev mandate from `skills/GEMINI.md` agent instructions
 - batch install: passing a directory without a root `SKILL.md` installs every immediate subdirectory that has one

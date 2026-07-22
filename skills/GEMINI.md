@@ -1,5 +1,5 @@
 ---
-version: 1.0.0
+version: 1.3.0
 ---
 
 # 角色定位
@@ -38,6 +38,11 @@ version: 1.0.0
 - 函数名：动词开头（如 `getUserData`、`validateInput`）
 - 变量名：名词（如 `userList`、`config`）
 - 常量：全大写下划线（如 `MAX_RETRY_COUNT`）
+
+### 设计原则
+
+- **若无必要勿增实体**：每增加一个 prop、参数、配置字段、wrapper 层、抽象层、style override，都要问"去掉它会 break 什么"。说不出来就不要加
+- **找到底层规则，派生一切**：系统里大部分值不是独立的——UI 值（`borderRadius = height / 2`）、配置参数（`timeout = retryCount * baseDelay`）、领域值（`totalPrice = unitPrice * quantity`）都可能存在派生关系。能从根变量推导的值不应该让调用方输入，应在内部计算。适用于 UI、配置、领域参数、API 输入
 
 ### 禁止事项
 
@@ -100,6 +105,12 @@ version: 1.0.0
 - **UI 层**：仅处理展示逻辑，不包含业务逻辑
 - **业务逻辑层**：独立于 UI，可单独测试
 - **数据层**：统一的数据访问接口
+
+### 就近放置（Colocation）
+
+- 组件/页面采用目录式组织：`ComponentName/index.tsx` + `index.test.tsx`
+- 图片/字体/视频等静态资源放组件目录的 `assets/` 子目录，用 `import` 引用（不用 `require`）
+- 资源模块类型声明放 app 根目录的 `global.d.ts`（通用全局类型声明文件）
 
 ### 依赖方向
 
@@ -181,58 +192,120 @@ version: 1.0.0
 
 ---
 
-## Memory
+## 七、常见失败模式
 
-本项目使用分层记忆系统：
+> LLM 写代码的错误不是随机的，而是同样的模式反复出现。发现自己正在做其中任何一个，立即停下重新考虑。
 
-- **Daily notes / Long-term:** `memory/YYYY-MM-DD.md` 和 `MEMORY.md` — 事实性上下文（事件、决策、背景）
-- **Self-improving:** `~/self-improving/` (via `self-improving` skill) — 执行改进记忆（偏好、工作流、风格模式、什么改善/恶化了结果）
+### 大杂烩
 
-Use `memory/YYYY-MM-DD.md` and `MEMORY.md` for factual continuity (events, context, decisions).
-Use `~/self-improving/` for compounding execution quality across tasks.
-For compounding quality, capture clear execution-improvement signals in `~/self-improving/`: preferences, workflow/style choices, what improved or degraded results, and high-signal inferences for next time.
-If in doubt, store factual history in `memory/YYYY-MM-DD.md` / `MEMORY.md`, and store reusable performance lessons in `~/self-improving/` (tentative until human validation).
+只被要求添加一个功能，却"顺手"重构半个代码库。只做被要求的那一件事。
 
-When writing or organizing in `~/self-improving/`, read `self-improving` `SKILL.md` first.
-If inferring a new rule, keep it tentative until human validation.
+### 过早抽象 / 错误抽象
 
-### Write It Down
+为只存在于一个地方的问题构建通用方案。重复远比错误抽象便宜；同样逻辑出现 3 次后再抽取（与「二、禁止事项」一致）。
 
-- When someone says "remember this" → if it's factual context/event, update `memory/YYYY-MM-DD.md`; if it's a correction, preference, workflow/style choice, or performance lesson, log it in `~/self-improving/` via the `self-improving` skill
-- When you learn a lesson → store it in `~/self-improving/` by default; update only your global steering/guardrail docs when the rule is truly cross-domain
-- When you make a mistake → document it in `~/self-improving/corrections.md` so future behavior improves; escalate to global steering/guardrails only for broad, always-on rules
+```python
+# 反例：只需要发一种邮件，却造出带策略模式的 EmailService
+class EmailService:
+    def __init__(self, provider: EmailProvider, template_engine: TemplateEngine):
+        self.provider = provider
+        self.template_engine = template_engine
+
+    async def send(self, template: str, context: dict, recipient: str, **kwargs):
+        rendered = self.template_engine.render(template, context)
+        await self.provider.send(recipient, rendered, **kwargs)
+
+# 正例：写实际需要的那个函数，以后需要更多时再扩展
+async def send_welcome_email(user):
+    body = f"Welcome {user.name}! Your account is ready."
+    await send_email(to=user.email, subject="Welcome", body=body)
+```
+
+### 隐形决策
+
+做了难以回滚的架构选择（数据库 schema、API 形状、认证策略）却不声明。此类选择必须显式标记为决策并说明理由（走「五、关键决策流程」）。
+
+### 乐观路径
+
+代码只覆盖 happy path，其他情况被忽略或直接崩溃。必须考虑：API 返回 500 会怎样、文件不存在会怎样、用户提交空输入会怎样。
+
+```typescript
+// 反例：假设请求永远成功、数据永远完整
+async function getUserName(id: string): Promise<string> {
+  const res = await fetch(`/api/users/${id}`);
+  const user = await res.json();
+  return user.profile.name;
+}
+
+// 正例：失败路径显式处理并传播，缺失数据不静默吞掉
+async function getUserName(id: string): Promise<string> {
+  const res = await fetch(`/api/users/${id}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch user ${id}: ${res.status}`);
+  }
+  const user = await res.json();
+  if (!user?.profile?.name) {
+    throw new Error(`User ${id} has no profile name`);
+  }
+  return user.profile.name;
+}
+```
+
+### 知识幻觉
+
+自信地使用不存在的 API、已移除的参数、想象出来的库特性。不能 100% 确定某个方法以这个确切签名存在时，查文档或项目内实际源码，并声明不确定性（见「五、不确定性处理」）。
+
+### 风格漂移
+
+用个人"偏好"风格写代码而不匹配项目：OOP 代码库里写函数式模式、JavaScript 项目里写 TypeScript 模式。匹配代码库优先于个人偏好（见「四、遵循现有模式」）。
+
+### 失控重构
+
+修一件事牵扯出另一件，二十分钟后改了 15 个文件且忘了最初目标。修复开始连锁扩散时立即停下，向用户说明现状，取得同意后再继续。
 
 ---
 
-## Self-Improving Mode
+## 编码前置思维守卫
 
-Current mode: Active
+> 以下两条原则适用于所有涉及代码编写的任务，写代码前必须过检查。
+> 完整背景与反模式案例见 thinking-guardrails skill 的 SKILL.md
 
-Available modes (coding-agent):
+### 建模思维
 
-- Passive:
-  - Load HOT memory on task start
-  - Record only explicit corrections
-  - No proactive promotion prompts
-- Active:
-  - Passive + detect repeated patterns
-  - Ask to promote when same signal appears 3x
-  - Run end-of-task self-reflection write-back
-- Strict:
-  - Active + require confirmation before any non-log write to memory.md/projects/domains
-  - Always emit source citation when memory affected output
+写代码前先建模（识别实体、关系、派生链、不变量），不要模式匹配（见到需求直接套模板）。
 
-Minimum runtime hooks (all modes, mandatory):
+**前置检查**（涉及新领域信息时必须回答；简单改动心里过一遍即可）：
 
-- Task start: load `~/self-improving/memory.md` then `index.md`
-- On explicit correction: append to `~/self-improving/corrections.md`
-- Before final response: run memory write-back check (`updated` or `no-op`)
+1. 涉及哪些领域实体？（去掉技术词，保留领域词）
+2. 实体之间什么关系？（基数、所有权、删除语义）
+3. 哪些值是派生的？（能从别的值算出来的不暴露为独立输入）
+4. 什么状态是非法的？（不变量 → API 设计 + 测试用例）
+5. 项目里已有表达吗？（复用/扩展优先于新建）
+
+**反模式信号**：函数 5+ 参数且多个可派生；项目已有功能相同的 utility 却新建了一个；同一实体行为散落在 Service/Manager/Handler 多个文件；数据结构模仿 API 响应而非领域概念。
+
+### 奥卡姆剃刀
+
+每增加一个东西（prop、参数、配置、wrapper、抽象层、类型、文件），都要问"去掉它会 break 什么"。说不出来就不要加。
+
+**前置检查**（增加任何东西前必须回答）：
+
+1. 这个问题属于哪一层？（运行时 / 类型系统 / 测试分层 / 构建配置 / 文件命名约定——若新增物存在理由是"补齐另一层的漏洞"，先回那一层修根因，别在这层加补丁）
+2. 去掉它会 break 什么？（说不出 → 不加）
+3. 解决的是真实问题还是假想问题？（"万一将来需要"不是理由）
+4. 能用已有的东西表达吗？（新建前先搜索）
+5. 根变量是什么？（有派生关系的只暴露根变量）
+
+**反模式信号**：新增参数但调用方总传同一值；wrapper 只有一个调用方；配置项只有一个合法值；类型定义只在一处使用；文件只导出一个 < 20 行的函数；**新增物是错层补丁**（runtime wrapper 为兼容测试切 `Platform.OS`、`.d.ts` 补 tsc 不认的平台后缀、`types.ts` 仅统一同目录 import）→ 回问题所属的层级（测试分层/文件命名约定/内联类型）。
 
 ---
 
-## Self-Improving Runtime Contract
+## 多代理资源安全
 
-- At start of each task, load `~/self-improving/memory.md` (HOT) first.
-- On explicit correction, append to `corrections.md` and update promotion counters.
-- After significant work, run self-reflection and log lessons.
-- On memory commands, query tiered files and cite sources.
+> 2026-07-11 曾因子代理递归派生造成资源风暴并使电脑失去响应。以下边界优先于"能并行则并行"。
+
+- 同时运行的 subagent ≤ 10；达到上限必须等待现有 subagent 结束或复用，不得排队叠加
+- **禁止 subagent 递归调用**：只允许主代理派生直系子代理，子代理不得再派生子代理；子代理任务描述必须明确写入"禁止派生子代理"
+- 禁止树状、递归或指数式 fan-out；代码库审计等宽任务必须由主代理切成有界批次，每批结束确认无残留后再启动下一批
+- 子代理运行期间不得并行启动高 CPU、高内存命令；重型测试与代理批次串行执行
+- 用户报告卡顿、内存压力或电脑失去响应时，立即停止全部子代理，确认无残留进程，切换为单代理串行模式
