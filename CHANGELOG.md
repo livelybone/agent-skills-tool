@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- spec-driven-dev: weaken description trigger — fires only on explicit request for the full SDD workflow or mention of `spec-driven-dev`/`--auto`; bare words like spec/plan/epic no longer trigger
 - batch install: passing a directory without a root `SKILL.md` installs every immediate subdirectory that has one
 - add `-r/--remove` to uninstall a skill by name
 - align Tinify API key resolution with figma-export token handling

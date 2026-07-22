@@ -1,6 +1,6 @@
 ---
 name: spec-driven-dev
-description: 规范驱动开发顶层编排器；按阶段路由 worker skills，并在 `--auto` 下自动推进。触发词：spec、plan、epic、模块拆解、开发规范、需求拆分、--auto。
+description: 规范驱动开发顶层编排器；按阶段路由 worker skills，`--auto` 下自动推进。仅在显式要求完整规范驱动开发流程或提及 spec-driven-dev、`--auto` 时触发；单独出现 spec、plan、epic 等词不触发。
 metadata:
   version: 4.2.0
   tags:
