@@ -8,6 +8,9 @@
 **Status**: `<done | blocked | failed>`
 **Worker Skill Used**: `<skill-name or inline>`
 **Handoff**: `<path-to-stage-handoff>`
+**Requirement Baseline ID**: `<same value as handoff>`
+**Input Signature**: `<same value as handoff>`
+**Risk Level**: `<Normal | High>`
 
 ## 产出 artifact
 
@@ -37,4 +40,5 @@
 
 - `<facts the orchestrator must merge into WorkflowCheckpoint.Context Summary>`
 - `<artifact index updates>`
+- `reuse-decision: stale:<stage executed because ...>`（首次执行写 `not-found`）
 - `next-action: start Review Decision for this content stage`

@@ -1,8 +1,8 @@
 ---
 name: spec-driven-dev
-description: 规范驱动开发顶层编排器；按阶段路由 worker skills，`--auto` 下自动推进。仅在显式要求完整规范驱动开发流程或提及 spec-driven-dev、`--auto` 时触发；单独出现 spec、plan、epic 等词不触发。
+description: 规范驱动开发编排器。仅在用户明确要求执行 spec-driven-dev，或将 `--auto` / `--strict` 作为执行指令时触发；讨论、解释、诊断、比较或仅提及名称不触发。
 metadata:
-  version: 4.2.0
+  version: 4.3.0
   tags:
     - ai-workflow
     - spec-driven
@@ -34,14 +34,16 @@ metadata:
 
 ## How
 
-1. 识别运行模式：Standard、Auto 或 Epic。
+1. 确立三个正交维度：Scope（Single / Epic）、Interaction（Standard / Auto）与 Assurance（Adaptive / Strict）。
 2. 在 Intake 阶段确认本次 workflow 是否允许使用 subagent 执行内容阶段 worker、是否允许使用跨 agent runner 执行 Review，并写入 checkpoint。
-3. Controller 按需澄清；复杂澄清在用户输入齐后可委派 `requirements-clarification`。
-4. 调用 `modeling-first`，或走已批准的 modeling exemption。
-5. 为内容阶段写 `StageHandoff`；若 `Worker Execution Policy = subagent-allowed`，通过宿主 subagent / Task 启动对应 Stage Worker，否则只在 workflow 明确允许 inline 时由 Controller 执行。
-6. 收集 `StageResult`，更新 `WorkflowCheckpoint` 和 `DecisionLog`。
-7. 对完成的内容阶段执行或记录 Review Decision。
-8. gate 通过后进入下一阶段；最终运行机械校验并输出 summary。
+3. 独立评估 Complexity 与 Risk；两者的职责边界见 `guides/complexity.md` 与 `guides/risk.md`。
+4. 按 `guides/reuse.md` 检查已有阶段是否可复用，只重新执行 stale 阶段。
+5. Controller 按需澄清；复杂澄清在用户输入齐后可委派 `requirements-clarification`。
+6. 调用 `modeling-first`，或走已批准的 modeling exemption。
+7. 为内容阶段写 `StageHandoff`；若 `Worker Execution Policy = subagent-allowed`，通过宿主 subagent / Task 启动对应 Stage Worker，否则只在 workflow 明确允许 inline 时由 Controller 执行。
+8. 收集 `StageResult`，更新 `WorkflowCheckpoint` 和 `DecisionLog`。
+9. 对完成或复用的内容阶段执行、复用或记录 Review Decision。
+10. gate 通过后进入下一阶段；最终运行机械校验并输出 summary。
 
 ## 架构设计
 
@@ -73,20 +75,44 @@ metadata:
 
 ### 入口路由
 
+只有以下输入会启动新 workflow：
+
+- 用户明确要求“执行 / 运行 / 按 `spec-driven-dev` 开发”。
+- 用户把 `--auto` 或 `--strict` 作为本次开发流程的执行指令。
+- 用户明确要求“完整规范驱动流程”，此时同时选择 `Assurance = strict`。
+
+询问、解释、诊断、评审或比较 `spec-driven-dev` 本身不启动 workflow；仅提及
+`spec-driven-dev`、`--auto`、`spec`、`plan` 或 `epic` 也不启动。用户说“继续”时，若存在
+同一 Requirement Baseline 的 checkpoint，只按 `guides/reuse.md` 恢复；不得重新 Intake、
+建模或创建新 run。
+
 Controller 在 Intake 阶段必须确立两项执行权限，并写入 `WorkflowCheckpoint`：
 
 - `Worker Execution Policy`：`subagent-allowed` 或 `controller-only`。前者允许 Controller 通过宿主 subagent / Task 启动内容阶段 worker；后者禁止启动内容阶段 subagent，Controller 只能在对应 workflow 明确允许 inline 的场景内执行，否则必须停为 `blocked:<reason>` 或升级给用户。
-- `Review Runner Policy`：`cross-agent-allowed` 或 `manual-only`。前者允许 Review stage 通过 `multi-agent-loop` 启动跨 agent runner；后者禁止跨 agent Review runner，只有 Standard 模式中符合 `guides/complexity.md` 的人工审查跳过才可记录 `skipped:<complexity + reason>`。
+- `Review Runner Policy`：`cross-agent-allowed` 或 `manual-only`。前者允许 Review stage
+  通过 `multi-agent-loop` 启动跨 agent runner；后者禁止跨 agent Review runner。只有
+  Assurance = Adaptive 且符合 Complexity × Risk 规则时才可记录合法 skip。
 
-Standard 模式下，Controller 必须询问用户这两项权限；用户未明确回答时分别按 `controller-only` 和 `manual-only` 处理。Auto 模式默认推荐使用 subagent worker 与 cross-agent review runner，但推荐不等于授权。只有当前用户消息或项目级 `AGENTS.md` 明确授权 subagent / delegation / parallel agent work / cross-agent review 时，Controller 才能写入 `subagent-allowed` / `cross-agent-allowed` 并自动推进；缺少任一授权时停为 `blocked:missing-subagent-or-cross-agent-authorization`，不得把无授权改写成 `skipped` 或 inline 降级。
+Standard 模式下，Controller 必须询问用户这两项权限；用户未明确回答时分别按
+`controller-only` 和 `manual-only` 处理。Auto + Strict 推荐 subagent worker 与 cross-agent
+review runner；Auto + Adaptive 按阶段派生 recommendation，不做全局推荐。推荐不等于
+授权。只有当前用户消息或项目级 `AGENTS.md` 明确授权 subagent / delegation /
+parallel agent work / cross-agent review 时，Controller 才能写入 `subagent-allowed` /
+`cross-agent-allowed`。缺少权限时仅在当前内容阶段或 Review 被 Complexity、Risk、
+Assurance 规则强制要求对应执行器时阻塞；不得把缺少权限当成合法跳过理由。
 
 | 条件 | 路由 |
 |------|------|
-| 指定 `--auto` | Auto：自动推进，遇升级边界才暂停 |
-| 未指定 `--auto` | Standard：关键 gate 等待人工确认 |
-| 跨多个模块或需要模块契约 | Epic：先建模再 plan |
+| 指定 `--auto` | Interaction = Auto：自动推进，遇升级边界才暂停；不改变审查强度 |
+| 未指定 `--auto` | Interaction = Standard：关键 gate 等待人工确认 |
+| 明确指定 `--strict` / “严格完整流程” | Assurance = Strict：每个 Review 都执行 |
+| 未指定严格流程 | Assurance = Adaptive：按 Complexity × Risk 决定 Review |
+| 跨多个模块或需要模块契约 | Scope = Epic：先建模再 plan |
 | 缺少 goal / actors / trigger / scope / acceptance signals | 先澄清 |
-| 输入明确且单模块可承载 | 直接建模 |
+| 输入明确且单模块可承载 | Scope = Single，直接建模 |
+
+Scope 与 Risk 必须从需求事实派生，不作为调用方随意选择的配置。Risk 不确定时按 High
+处理；Risk 信号和证据格式见 `guides/risk.md`。
 
 ### Stage Registry
 
@@ -129,12 +155,22 @@ Review artifact 仍由 `multi-agent-loop` 写入 `.agent-loop/<task-name>/r<N>/a
 
 进入下一内容阶段前，上一内容阶段必须有正式 artifact、`StageResult.Status = done`、Review Decision 和已落盘 checkpoint。
 
+已有内容阶段可按 `guides/reuse.md` 复用。复用不伪造新的 `StageResult`：保留原
+Stage Results / Review Results 路径，在 `WorkflowCheckpoint.Reuse Decisions` 和
+Decision Log 中记录输入签名、复用结论与证据。任一上游输入变化会使受影响的下游阶段
+stale；最终机械校验不因复用而跳过。
+
 ### 审查契约
 
 - `executed:<review-result-path>`：按 `guides/review.md` 启动 `multi-agent-loop`，加载对应 review prompt，并完成 controller judgment。
-- `skipped:<complexity + reason>`：仅 Standard 模式允许，并且必须符合 `guides/complexity.md`。`Review Runner Policy = manual-only` 不是独立跳过理由；跳过理由仍必须说明复杂度判定与人工审查结论。
+- `skipped:<complexity + risk + reason>`：仅 Assurance = Adaptive 且符合
+  `guides/complexity.md` 与 `guides/risk.md` 时允许。Interaction = Auto / Standard
+  不改变能否跳过；`Review Runner Policy = manual-only` 不是独立跳过理由。
 
-Auto 模式下 Review Decision 只能是 `executed`，且要求 `Review Runner Policy = cross-agent-allowed`。Clarification 阶段不设独立 Review。
+Assurance = Strict 时 Review Decision 只能是 `executed`。Assurance = Adaptive 时，
+High Risk 模块的 Test Review 与 Implementation Review 也只能是 `executed`；Spec Review
+和 Modeling Review 仍按 Complexity 判断。Clarification 阶段不设独立 Review。Review
+轮次完全由 `multi-agent-loop` 的收敛协议控制，本 skill 不复制轮次规则。
 
 非法状态：`StageResult.Status = done` 后，`Next Action` 不得直接指向下一 content worker；必须先完成 Review Decision 并更新 `WorkflowCheckpoint.Review Results`。
 
@@ -144,6 +180,8 @@ Auto 模式下 Review Decision 只能是 `executed`，且要求 `Review Runner P
 - Epic plan 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-plan-structure.sh`，并执行 Plan Review。
 - Workflow Verification 完成前运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh` 校验 `WorkflowCheckpoint.Stage Results` / `Review Results` 配对。
 - 走 modeling exemption 时执行 Modeling Exemption Review。
+- High Risk 模块必须执行 Test Review 与 Implementation Review。
+- 复用阶段仍必须通过最终机械校验；输入签名不匹配时不得复用。
 
 ### 补充文件
 
@@ -154,7 +192,9 @@ Auto 模式下 Review Decision 只能是 `executed`，且要求 `Review Runner P
 
 ### 完成定义
 
-workflow 完成意味着：澄清已按需完成，建模或豁免已就绪，规格/测试/实现按序完成，每个内容阶段都有 `StageHandoff`、`StageResult` 和 Review Decision，checkpoint 与机械校验通过，最终状态可由 `DeliveredChange` 和 summary 说明。
+workflow 完成意味着：澄清已按需完成，建模或豁免已就绪，规格/测试/实现按序完成或被
+有效复用，每个内容阶段都有 `StageHandoff`、`StageResult` 和合法 Review Decision，
+checkpoint 与机械校验通过，最终状态可由 `DeliveredChange` 和 summary 说明。
 
 ## 引用资料
 
@@ -163,7 +203,11 @@ workflow 完成意味着：澄清已按需完成，建模或豁免已就绪，�
 脚本与模板随 skill 一起分发，运行时直接从 skill 目录调用；不需要复制到目标项目仓库。目标项目里没有这些脚本不是合法跳过理由。命令示例中的 `$SPEC_DRIVEN_DEV_SKILL_DIR` 指本 skill 安装目录的绝对路径。
 
 - `workflows/*.md` — Standard / Auto / Epic 模式补充
-- `guides/*.md` — 复杂度、Review stage 执行、upstream-ref、upstream coverage 规则
+- `guides/complexity.md` — 复杂度分级与 Adaptive Review 触发
+- `guides/risk.md` — 独立风险分级与 High Risk 强制 Review
+- `guides/reuse.md` — 阶段输入签名、复用与失效传播
+- `guides/review.md` — Review stage 执行
+- `guides/upstream-ref.md` / `guides/upstream-coverage.md` — 上游追溯规则
 - `prompts/*.md` — 各阶段 Review prompt
 - `templates/*.md` — 编排产物模板
 - `scripts/*.sh` — 机械校验脚本（`check-*.sh`）+ 工作目录初始化（`ensure-workdir-exclude.sh`）

@@ -8,15 +8,21 @@
 
 **Run Mode**: `<standard | auto>`
 `Run Mode` 必须填写为 `standard` 或 `auto`；检查脚本会拒绝占位符。
-**Worker Execution Recommendation**: `<subagent-recommended | controller-only-recommended>`
-`Worker Execution Recommendation` 记录 Auto/Standard 的默认建议，不表示授权；Auto 默认 `subagent-recommended`。
+**Assurance Profile**: `<adaptive | strict>`
+`Assurance Profile` 与 Run Mode 正交；`--auto` 不隐含 `strict`。
+**Requirement Baseline ID**: `<stable requirement artifact/path + digest>`
+**Worker Execution Recommendation**: `<subagent-recommended | controller-only-recommended | stage-derived>`
+`Worker Execution Recommendation` 不表示授权；Auto + Adaptive 默认 `stage-derived`。
 **Worker Execution Policy**: `<subagent-allowed | controller-only>`
 `Worker Execution Policy` 在 Intake 阶段确认并写入；`subagent-allowed` 必须来自当前用户消息或项目级 `AGENTS.md` 对 subagent / delegation / parallel agent work 的明确授权。检查脚本会拒绝缺失或占位符。
-**Review Runner Recommendation**: `<cross-agent-recommended | manual-only-recommended>`
-`Review Runner Recommendation` 记录 Auto/Standard 的默认建议，不表示授权；Auto 默认 `cross-agent-recommended`。
+**Review Runner Recommendation**: `<cross-agent-recommended | manual-only-recommended | stage-derived>`
+`Review Runner Recommendation` 不表示授权；Auto + Adaptive 默认 `stage-derived`。
 **Review Runner Policy**: `<cross-agent-allowed | manual-only>`
 `Review Runner Policy` 在 Intake 阶段确认并写入；`cross-agent-allowed` 必须来自当前用户消息或项目级 `AGENTS.md` 对 cross-agent review / parallel agent work 的明确授权，并允许 `executed:` Review Results；`manual-only` 禁止跨 agent Review runner。检查脚本会拒绝缺失或占位符。
 **Scope**: `<single-module | epic>`
+**Complexity**: `<Trivial | Simple | Medium | Complex>`
+**Risk Level**: `<Normal | High>`
+**Risk Evidence**: `<derived evidence; never empty>`
 **Epic Parallel Strategy** (Epic only): `<serial | multi-session | N/A>`
 **Current Stage**: `<intake | clarification | modeling | modeling-review | exemption-review | plan | plan-review | tech-spec | spec-review | test-design-and-implementation | test-review | feature-implementation | impl-review | verification | epic-summary>`
 **Last Completed Stage**: `<same enum as Current Stage>`
@@ -42,7 +48,10 @@
 - `<checkpoint-key>`: `<stage-result path>`
 **Review Results**:
 - `<checkpoint-key>`: executed:.agent-loop/<task-name>/r<N>/agent-judgment.md
-- `<checkpoint-key>`: skipped:<complexity + reason>（仅 `Run Mode = standard` 且符合 `guides/complexity.md`）
+- `<checkpoint-key>`: skipped:<complexity + risk + reason>（仅 Assurance = Adaptive
+  且符合 `guides/complexity.md` 与 `guides/risk.md`）
+**Reuse Decisions**:
+- `<checkpoint-key>`: `<reused:<stage-result path> input:<signature> | stale:<reason> | not-found>`
 
 `<checkpoint-key>` is `<module>/<stage-key>` from `SKILL.md` Stage Registry, for example `single/modeling`, `_workflow/plan`, or `payment/tech-spec`. Use the same key as the matching Stage Results entry. Clarification is exempt from independent Review. Review task names use `<review-stage>-<module>`, for example `spec-review-single`, `plan-review-_workflow`, or `impl-review-payment`.
 **Context Summary** (跨阶段累积摘要；下一会话冷启动的单一续接基线；每个阶段完成时把本阶段新增的关键信息并入此处):
@@ -50,5 +59,5 @@
 - `<summary-2>`
 **Known Blockers**:
 - `none`
-**Next Action**: `<start Review Decision | start Review stage | record legal Review skip | route next worker after Review Results exists | wait for user>`
+**Next Action**: `<check reuse | start Review Decision | start Review stage | record legal Review skip | route next worker after Review Results exists | wait for user>`
 **Updated**: `<ISO-timestamp>`

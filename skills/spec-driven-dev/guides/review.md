@@ -2,11 +2,22 @@
 
 本文件只补充 `SKILL.md` 中「审查契约」的执行细节，不定义新的 workflow mode 或 workflow 顺序，也不决定某个 Review 是否必须执行。
 
-是否执行由流程本体决定：Auto 模式全部执行；Standard 模式可按 `guides/complexity.md` 合法跳过部分独立 runner；Modeling Exemption Review 与 Plan Review 始终强制。`Review Runner Policy = manual-only` 时不得启动跨 agent runner，遇到强制 Review 必须阻塞或升级。
+是否执行由流程本体决定：
+
+- Assurance = Strict：全部执行。
+- Assurance = Adaptive：按 `guides/complexity.md` 与 `guides/risk.md` 判断。
+- High Risk：Test Review 与 Implementation Review 强制执行。
+- Modeling Exemption Review 与 Plan Review 始终强制。
+
+Interaction = Auto / Standard 不改变审查强度。`Review Runner Policy = manual-only` 时不得
+启动跨 agent runner，遇到强制 Review 必须阻塞或升级。
 
 ## 统一执行协议
 
 Review stage 通过 `multi-agent-loop` 启动独立 runner。执行机制、裁决、继续/终止、最大轮数、升级边界等 loop 协议由 `multi-agent-loop` skill 唯一定义，本文件不复述。
+
+特别是“本轮是否进入下一轮”完全由 `multi-agent-loop` 的 controller judgment 与收敛
+条件决定；`spec-driven-dev` 不添加默认轮数，也不复制 Major 触发规则。
 
 所有 review prompt 共享同一条审查纪律（各 prompt 的「审查纪律」节）：审查基准仅限该 prompt「输入」节列出的材料，审查员不得发散或扩展需求。controller judgment 对无法锚定到输入材料的发现一律按 `[Info]` 处理——不得据此触发 worker 修复或上游回退；review 触发的修复也不得超出被审查产物原有的 Scope / 需求 baseline。
 

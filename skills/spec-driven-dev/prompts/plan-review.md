@@ -14,6 +14,7 @@
 
 - Epic 涉及的所有建模单元（`docs/models/<scenario>/<name>.md` 清单）——必须提供，审查参照
 - Plan（`plan.md`）
+- `guides/risk.md`
 - 机械校验脚本的运行日志：`$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-plan-structure.sh` + `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh`（两者均须已通过；若未运行请先驳回要求先跑脚本）
 
 ## 输出
@@ -61,16 +62,20 @@
 - 契约的输入/输出形状是否清晰（即使暂不定具体协议）？契约线索（event/ref/cmd/snapshot）是否在对应 `Rel.*` 锚点处已声明？
 - 是否存在歧义（"返回用户信息"没说是哪些字段）？
 
-### 4. 复杂度标注
+### 4. 复杂度与风险标注
 
 - 每个模块的复杂度（Trivial / Simple / Medium / Complex）是否合理？
 - Complex 模块是否应进一步拆子 Epic？
+- 每个模块是否独立填写风险等级（Normal / High）与具体依据？
+- 风险是否按 `guides/risk.md` 从资金、权限、持久化、外部副作用、兼容性、生产与合规
+  等后果派生，而不是从复杂度或改动行数推断？
+- 是否存在 Trivial / Simple 但实际 High Risk 的模块被错误降级？
 
 ## 严重度标注
 
 - `[Critical]`：聚合被切散、虚假上游引用、循环依赖、机械校验未通过
-- `[Major]`：聚合未落位、越界契约、模块承担了实现细节、契约有歧义、跨模块不变量归属不清
-- `[Minor]`：复杂度标注不合理、可读性问题
+- `[Major]`：聚合未落位、越界契约、模块承担了实现细节、契约有歧义、跨模块不变量归属不清、High Risk 被错误降级或无风险依据
+- `[Minor]`：复杂度标注不合理、Normal Risk 依据不充分但可从现有输入补齐、可读性问题
 - `[Info]`：观察或建议
 
 ## 无法判断的点

@@ -1,6 +1,8 @@
 # Epic 工作流
 
-Epic 场景下，`spec-driven-dev` 先负责多单元建模和 plan（含对应 Review），再按 plan 依赖顺序把每个模块独立跑完整的 tech-spec → test → implementation 序列。
+Epic 场景下，`spec-driven-dev` 先负责多单元建模和 plan，再按 plan 依赖顺序把每个模块
+独立跑 tech-spec → test → implementation 内容序列。各 Review 是否执行由 Assurance、
+Complexity 与 Risk 决定；Plan Review 始终强制。
 
 通用阶段序列、内容阶段 handoff / result 契约、Review Decision Gate 由 `SKILL.md` 定义；Review stage 执行机制由 `guides/review.md` 定义。本文件只描述 Epic 特有的阶段组合方式、模块维度 task-name、并行约束、回流规则和 Decision Log 补充。
 
@@ -41,16 +43,18 @@ Epic 收尾（所有模块完成后跑一次）：
 ## 步骤 4 — Modeling Review（Epic 维度）
 
 - 执行：按 `guides/review.md` 的 `modeling-review` 配置审查本次产出或更新的**全部**建模单元
-- 触发规则：Auto 模式强制；Standard 模式按 `guides/complexity.md` 的表格「步骤 4 Modeling Review」行判断是否可跳过；`Review Runner Policy = manual-only` 时不得启动跨 agent runner
+- 触发规则：Strict 强制；Adaptive 按 `guides/complexity.md` 判断是否可跳过；
+  `Review Runner Policy = manual-only` 时不得启动跨 agent runner
 - 若走建模豁免：改用 `guides/review.md` 的 `exemption-review` 配置（任意模式任意复杂度均强制）
 
 ## 步骤 5 — Plan
 
-Plan 回答三个问题：
+Plan 回答四个问题：
 
 1. `What`：有哪些模块
 2. `Order`：模块依赖顺序如何
 3. `Contract`：模块间契约是什么
+4. `Risk`：每个模块的 Risk Level 与派生证据是什么
 
 Plan 不回答实现细节；实现细节属于后续 worker 阶段。
 
@@ -69,7 +73,7 @@ Plan 生成后必须通过：
 
 - 执行：按 `guides/review.md` 的 `plan-review` 配置启动独立审查
 - Auto + Standard 两种模式下 Epic 场景**都强制执行**（Epic 的 Plan 是编排骨架，无法跳过）
-- Complex Epic 建议多轮迭代（仍受 3 轮上限约束）
+- Review 是否进入下一轮完全由 `multi-agent-loop` 的收敛协议决定，不预设多轮
 
 ## 步骤 7-12 — Route Modules
 
@@ -77,12 +81,12 @@ Plan 生成后必须通过：
 
 | 子步 | 阶段 | 执行规则 |
 |------|------|---------|
-| 7 | Tech Spec（M） | 写模块级 `StageHandoff`，stage worker 使用 `tech-spec-writing`；输入：该模块 plan 条目 + 模块涉及的建模单元；输出 TechnicalSpec + `StageResult` |
-| 8 | Spec Review（M） | 按 `guides/review.md` 的 `spec-review` 配置执行；Auto 强制，Standard 按模块复杂度字段（见 plan）决定是否可跳过 |
+| 7 | Tech Spec（M） | 写模块级 `StageHandoff`，stage worker 使用 `tech-spec-writing`；输入：该模块 plan 条目（含 Complexity / Risk）+ 模块涉及的建模单元；输出 TechnicalSpec + `StageResult` |
+| 8 | Spec Review（M） | 按 `guides/review.md` 的 `spec-review` 配置执行；Strict 强制；Adaptive 按模块 Complexity 决定 |
 | 9 | Test Design & Implementation（M） | 写模块级 `StageHandoff`，stage worker 使用 `test-design-and-implementation`；输出测试产物 + Red Run + `StageResult` |
-| 10 | Test Review（M） | 按 `guides/review.md` 的 `test-review` 配置执行；Auto 强制，Standard 按模块复杂度决定是否可跳过 |
+| 10 | Test Review（M） | 按 `guides/review.md` 的 `test-review` 配置执行；Strict 强制；Adaptive 按 Complexity 决定，High Risk 时不可跳过 |
 | 11 | Feature Implementation（M） | 写模块级 `StageHandoff`，stage worker 使用 `feature-implementation-from-spec`；输出 DeliveredChange + `StageResult` |
-| 12 | Implementation Review（M） | 按 `guides/review.md` 的 `impl-review` 配置执行；Auto 强制，Standard 按模块复杂度决定是否可跳过 |
+| 12 | Implementation Review（M） | 按 `guides/review.md` 的 `impl-review` 配置执行；Strict 强制；Adaptive 按 Complexity 决定，High Risk 时不可跳过 |
 
 模块内部**严格串行**：8 未收敛前不得进入 9；10 未收敛前不得进入 11；以此类推。
 
@@ -130,10 +134,11 @@ Epic 场景下 Review task-name 必须带模块标识，以便多模块并行：
 - 某模块的 tests 错了 → 该模块回到步骤 9 + 10
 - 某模块的实现错了 → 该模块回到步骤 11 + 12
 
-若 plan 被重开（步骤 5-6 重跑），所有下游模块的 handoff 视为 stale：
+若 plan 被重开（步骤 5-6 重跑），按 `guides/reuse.md` 比较模块边界、契约、Risk 与输入
+签名；只有实际输入变化的下游 handoff 视为 stale：
 
 - 未开始的模块直接使用新 plan 重新启动
-- 进行中的模块停在当前步骤，等新 plan 确认后判断是否需要回退到步骤 7
+- 进行中的模块停在当前步骤；输入签名不变可继续，变化则回退到最早 stale 阶段
 
 ## Epic 完成条件
 
@@ -141,7 +146,7 @@ Epic workflow 完成时，应满足：
 
 - 所有需要的建模单元已就绪且通过 Modeling Review（或 Exemption Review）
 - `plan.md` 已通过机械校验 + Plan Review
-- 每个模块都已按顺序调用对应 worker + 对应 Review
+- 每个模块都已按顺序完成或复用对应 worker，并记录合法 Review Decision
 - 每个模块的内容阶段都有可定位的 `StageResult`
 - 每个模块的 `WorkflowCheckpoint` 已通过 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh`
 - 每个模块的 Upstream Coverage Matrix 已产出并通过 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh`（多单元按 `guides/upstream-coverage.md` "Epic 多模块场景的调用方式" 分别校验）
@@ -152,13 +157,16 @@ Epic workflow 完成时，应满足：
 
 Epic 场景继承 Standard / Auto 的通用模式语义；本节只列 Epic 特有差异：
 
-- **Auto 模式**：步骤 4 / 6 / 8 / 10 / 12 全部强制执行，无人工 gate
-- **Standard 模式**：
-  - 步骤 4 分两种情形——若走正常建模，按 `guides/complexity.md`「步骤 4 Modeling Review」行判断是否执行；若走 `modeling_exemption`，**任意复杂度均强制执行** Exemption Review（不受 Epic 复杂度字段影响）
-  - 步骤 6：任意复杂度均强制（Epic 的 Plan Review 是编排骨架，无法跳过）
-  - 步骤 8 / 10 / 12 按 plan 中该模块的复杂度字段 + `guides/complexity.md` 对应行决定是否执行
-  - `Review Runner Policy = manual-only` 时不得启动跨 agent runner；遇到步骤 6、建模豁免审查等强制 Review 时必须阻塞或升级
-  - 保留各 content 阶段人工 gate
+- **Interaction = Auto**：不等待普通人工 gate，不改变 Review 强度。
+- **Interaction = Standard**：保留各 content 阶段人工 gate，不改变 Review 强度。
+- **Assurance = Strict**：步骤 4 / 6 / 8 / 10 / 12 全部强制执行。
+- **Assurance = Adaptive**：
+  - 步骤 4 正常建模按 Complexity 判断；建模豁免审查任意情况强制。
+  - 步骤 6 任意情况强制。
+  - 步骤 8 按模块 Complexity 判断。
+  - 步骤 10 / 12 按模块 Complexity 判断，High Risk 时强制执行。
+- `Review Runner Policy = manual-only` 时不得启动跨 agent runner；遇到任何强制 Review
+  必须阻塞或升级。
 
 ## Decision Log 补充
 

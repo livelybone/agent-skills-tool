@@ -3,6 +3,7 @@
 > 📖 **填写前必读**：
 > - 本 Epic 涉及的所有建模单元（`docs/models/<scenario>/<name>.md`，由 `modeling-first` v0.3+ 产出）
 > - `workflows/epic.md`（Plan 格式、硬约束校验、回流规则）
+> - `guides/risk.md`（Risk 与 Complexity 的独立判定、High Risk 信号）
 > - `guides/upstream-ref.md`（upstream-ref 语法、路径约束；命名空间权威见 `modeling-first/references/anchors.md`）
 
 **Context**: <一句话：Epic 的业务目标>
@@ -24,6 +25,8 @@
 - **模块依赖**：无
 - **产出契约**：<本模块暴露给下游的接口/能力> (upstream-ref: docs/models/domain/<name>.md#Rel.<A>-<B>)
 - **复杂度**：<Trivial / Simple / Medium / Complex>
+- **风险等级**：<Normal / High>
+- **风险依据**：<命中的风险信号；Normal 时说明为何后果局限且可逆>
 
 ## Module: <module-2-name>
 
@@ -32,6 +35,8 @@
 - **模块依赖**：<module-1> 的 <契约名> (upstream-ref: docs/models/domain/<module-1-domain>.md#Rel.<A>-<B>)
 - **产出契约**：<...> (upstream-ref: docs/models/domain/<name>.md#Rel.<C>-<D>)
 - **复杂度**：<Trivial / Simple / Medium / Complex>
+- **风险等级**：<Normal / High>
+- **风险依据**：<命中的风险信号；Normal 时说明为何后果局限且可逆>
 
 > **路径说明**：`upstream-ref` 既可写完整路径 `docs/models/<scenario>/<name>.md#<anchor>`，也可只写 scenario-qualified 短路径 `<scenario>/<name>.md#<anchor>`——`check-upstream-coverage.sh` 通过最后两段路径匹配身份。Rel 锚点位于**引用方**单元（通常是 `domain/<name>.md`，流程主导的跨模块关系可以是 `process/<name>.md`；契约线索格式与归属规则见 `modeling-first/references/cross-module.md`）。
 

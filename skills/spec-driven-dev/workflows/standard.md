@@ -1,15 +1,19 @@
 # Standard 模式工作流
 
-Standard 模式负责编排完整流程，但在关键 gate 处等待人工确认。通用阶段顺序、stage key、role、artifact 路径、StageResult / ReviewResults 配对规则由 `SKILL.md` 的 Stage Registry 和「编排契约」定义；本文件只记录 Standard 模式差异。
+Standard 是人工交互策略：在关键 gate 处等待确认。它不代表严格审查强度；Review
+强度由 Assurance、Complexity 与 Risk 决定。
 
 ## 模式语义
 
-- Standard 不改变 13 步阶段顺序。
+- Standard 不改变 13 步阶段顺序，也不隐含 Assurance = Strict。
 - Standard 在 Intake 阶段必须确认 `Worker Execution Policy` 与 `Review Runner Policy`。
 - `Worker Execution Policy = subagent-allowed` 时，内容阶段按正常 Stage Worker 协议委派；`controller-only` 时，只能在本文件明确允许 inline 的场景内由 Controller 执行，否则停为 blocker 或升级给用户。
 - `Review Runner Policy = cross-agent-allowed` 时，Review stage 可按 `guides/review.md` 启动 `multi-agent-loop`；`manual-only` 时，不得启动跨 agent runner。
-- Standard 仍允许按 `guides/complexity.md` 合法跳过部分独立 Review runner；跳过必须基于复杂度和人工审查结论，而不是把缺少权限当成独立理由。
-- Review Decision Gate 本身不可跳过；每个内容阶段完成后必须记录 `executed:<path>` 或 `skipped:<complexity + reason>`。
+- Assurance = Adaptive 时，按 `guides/complexity.md` 与 `guides/risk.md` 决定是否可跳过
+  独立 Review runner；High Risk 的 Test Review 与 Implementation Review 不可跳过。
+- Assurance = Strict 时所有 Review 都必须执行。
+- Review Decision Gate 本身不可跳过；每个内容阶段完成后必须记录 `executed:<path>` 或
+  `skipped:<complexity + risk + reason>`。
 - 关键人工 gate 必须把用户裁决写入 `DecisionLog`，并把可续接事实并入 `WorkflowCheckpoint.Context Summary`。
 
 ## 内容阶段执行协议
@@ -33,14 +37,17 @@ Inline 规则：Trivial 阶段可 inline，但必须满足三项留痕：Decisio
 
 ## Review Decision Overlay
 
-Review stage 的 runner、task-name、prompt、失败回退和 checkpoint 更新规则见 `guides/review.md`。Standard 允许按 `guides/complexity.md` 合法跳过部分独立 runner。
+Review stage 的 runner、task-name、prompt、失败回退和 checkpoint 更新规则见
+`guides/review.md`。Standard 是否允许跳过独立 runner 取决于 Assurance、Complexity 与
+Risk，而不是 Interaction。
 
 若 `Review Runner Policy = manual-only`，Controller 不得启动 `multi-agent-loop`；遇到复杂度规则要求强制执行的 Review（如 Modeling Exemption Review、Epic Plan Review）时，必须记录为 `blocked:<reason>` 或升级给用户，不得改写为 `skipped`。
 
 合法跳过时必须同时：
 
-- 在 Decision Log 写明 `跳过理由：<complexity 判定 + 具体理由>`。
-- 在 `WorkflowCheckpoint.Review Results` 写成 `<checkpoint-key>: skipped:<complexity 判定 + 具体理由>`。
+- 在 Decision Log 写明 `跳过理由：<complexity + risk 判定 + 具体理由>`。
+- 在 `WorkflowCheckpoint.Review Results` 写成
+  `<checkpoint-key>: skipped:<complexity + risk + 具体理由>`。
 - 保持上一 content 阶段的 Context Summary 不丢失。
 
 ## Workflow Verification
@@ -62,7 +69,7 @@ Review stage 的 runner、task-name、prompt、失败回退和 checkpoint 更新
 
 Decision Log 字段见 `templates/decision-log.md`。Standard 模式特有补充：
 
-- `模式` 字段写 `standard`。
+- `模式` 字段写 `standard`，并单独记录 `Assurance = adaptive | strict`。
 - Intake 阶段必须记录用户选择的 `Worker Execution Policy` 与 `Review Runner Policy`；用户未明确回答时分别记录为 `controller-only` 和 `manual-only`。
 - Review 阶段合法跳过时，`调用 worker / runner` 字段写 `skipped`，`结果` 字段写 `skipped`，`Context Summary 新增` 字段写 `无`。
 - 所有人工 gate 的用户裁决必须记录；完成时用户应清楚 workflow 当前是 `done` 还是 `blocked`。
