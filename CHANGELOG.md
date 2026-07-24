@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- `skills/GEMINI.md` v1.4.0: add「八、性能规范」— path-semantics separation (audit replay vs hot-path reads), complexity-vs-data-growth review, profile-before-optimize, cache invalidation rules, complexity-invariant regression tests; distilled from an O(N²) projection-rebuild incident in backtest hot loop
 - `skills/GEMINI.md` v1.3.0: add「七、常见失败模式」with paired code anti-examples; drop Memory / Self-Improving sections (dangling `self-improving` skill reference, same contract repeated 3x, daily notes stale since 2026-04); restore 设计原则 / Colocation / 编码前置思维守卫; add「多代理资源安全」(≤10 concurrent subagents, no recursive spawning)
 - spec-driven-dev: weaken description trigger — fires only on explicit request for the full SDD workflow or mention of `spec-driven-dev`/`--auto`; bare words like spec/plan/epic no longer trigger
 - remove Spec Driven Dev mandate from `skills/GEMINI.md` agent instructions
