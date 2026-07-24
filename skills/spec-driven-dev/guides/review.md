@@ -8,6 +8,8 @@
 
 Review stage 通过 `multi-agent-loop` 启动独立 runner。执行机制、裁决、继续/终止、最大轮数、升级边界等 loop 协议由 `multi-agent-loop` skill 唯一定义，本文件不复述。
 
+所有 review prompt 共享同一条审查纪律（各 prompt 的「审查纪律」节）：审查基准仅限该 prompt「输入」节列出的材料，审查员不得发散或扩展需求。controller judgment 对无法锚定到输入材料的发现一律按 `[Info]` 处理——不得据此触发 worker 修复或上游回退；review 触发的修复也不得超出被审查产物原有的 Scope / 需求 baseline。
+
 Review stage 不创建 `StageResult`。Controller 必须把 Review Result 登记到被审查内容阶段的 checkpoint key 上，例如 `payment/tech-spec` 的 Spec Review 写回 `WorkflowCheckpoint.Review Results` 的 `payment/tech-spec`。
 
 | 字段 | 规定 |
