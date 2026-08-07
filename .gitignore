@@ -12,3 +12,4 @@ pnpm-debug.log*
 .claude
 __pycache__/
 .spec-driven-dev
+.omo/
