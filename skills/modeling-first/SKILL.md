@@ -2,7 +2,7 @@
 name: modeling-first
 description: "**MANDATORY prerequisite** — you MUST invoke this skill BEFORE starting any task that introduces new entities, state machines, multi-page UI components, multi-step processes, or complex business logic. Skipping it causes pattern-matching implementations (duplicate logic, parallel components, derived values exposed as inputs). 执行任务前先以 `scenario × 业务模块` 为单位建模理解（小任务用内联、文件级产出 `docs/models/<scenario>/<name>.md`，scenario 固定 domain/ui/components/process/state-machine 五选一），覆盖领域实体、状态机、业务流程、UI 组件识别等维度，适用于后端逻辑、前端视觉与交互、复杂业务拆解等所有场景。触发词：建模, modeling, 领域模型, 状态机, 拆解需求, 前端建模, 组件识别, 流程建模, 理解任务, 看板, 审批流, 列表页, 跨页面, understand task"
 metadata:
-  version: 0.3.0
+  version: 0.4.0
   tags: [modeling, design, architecture, pre-implementation]
 ---
 
@@ -167,7 +167,7 @@ INDEX.md 骨架与示例见 `docs/models/INDEX.md` 自身。
 
 - 文件级信号 → **完整模式**，按"产物放置规则"选 scenario，产出 `docs/models/<scenario>/<name>.md`
 - 小规模信号（单组件/实体、≤ 2 关系、无跨模块） → **内联模式**，不产出独立文件
-- 跨多个建模单元 → 按"多模块需求的处理"产出切分提议 → coding-agent 直接按提议推进（仅在有无法裁决的歧义时暂停请用户裁决）→ 按清单顺序逐个单元走 Step 1-8
+- 跨多个建模单元 → 按"多模块需求的处理"产出切分提议 → coding-agent 直接按提议推进（仅在有无法裁决的歧义时暂停请用户裁决）→ 按清单顺序逐个单元走 Step 1-9
 
 ### Step 1: 判断建模深度
 
@@ -228,7 +228,31 @@ INDEX.md 骨架与示例见 `docs/models/INDEX.md` 自身。
 
 默认直接推进；仅当有无法裁决的歧义或关键 Open Questions 时才暂停请用户确认。
 
-### Step 8: 交付产物
+### Step 8: 审查建模产物（仅完整模式）
+
+- **仅完整模式适用**。内联模式不产出独立文件、免除锚点要求，审查 prompt 的「输入」节和
+  锚点检查项都无从落地，因此内联模式跳过本步骤，在 Step 9 交付时于产出内注明
+  `Review: N/A（内联模式）`。任务后续会进入 `spec-driven-dev` 等编排流程时本就必须用完整
+  模式（见「内联模式与下游消费」），所以编排语境下不存在"内联 + 免审查"的路径
+- 审查指令正文使用 `prompts/modeling-review.md`
+- 执行器档位取 `StageHandoff.Review Executor`（`cross-agent` / `subagent` / `self`）。无
+  handoff（本 skill 被独立调用）时按 `../spec-driven-dev/guides/review.md` 的「worker
+  独立调用时」自行判断
+- 三档共用同一份审查 prompt，降档只降低独立性，不减少审查项。`cross-agent` 档按
+  `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义；`subagent` / `self` 档只跑
+  单轮，逐条裁决后修复即收敛
+- 审查基准仅限 prompt「输入」节列出的材料；无法锚定到输入材料的发现按 `[Info]` 处理，
+  不触发修复，也不作为回退理由
+- findings 分流：
+  - 指向本次建模产物（含本次同批产出的其他单元）→ 自行修复后重新收敛
+  - 指向**本次范围外的历史建模文件**（跨单元引用的被引用方）→ 停止推进，按
+    `blocked-upstream` 上报，`Upstream Blocker` 写 `modeling + <reason>`；不得顺手改他人产物
+  - 指向**需求本身**（语义冲突、缺失关键事实）→ 停止推进，按 `blocked-upstream` 上报，
+    `Upstream Blocker` 写 `clarification + <reason>`；不得自行改写需求
+- 在编排语境下，把实际档位、降级原因与审查记录路径写入 `StageResult`（字段定义见
+  `../spec-driven-dev/templates/stage-result.md`）
+
+### Step 9: 交付产物
 
 - 告知产出文件的完整清单或内联文本块
 - 汇总每个文件的 Open Questions（需用户判断的点）
@@ -247,6 +271,7 @@ INDEX.md 骨架与示例见 `docs/models/INDEX.md` 自身。
 **识别**：<实体/状态/组件列表>
 **约束**：<不变量/转换规则/派生关系>
 **指导实现**：<建模结论如何影响实现决策>
+**Review**：N/A（内联模式）
 ```
 
 内联模式免除锚点要求。10-30 行，超过 30 行应升级到文件级。
@@ -293,6 +318,8 @@ INDEX.md 骨架与示例见 `docs/models/INDEX.md` 自身。
 
 - [ ] 每个实体都有需求依据（原文引用或用户动作），不得凭空虚构
 - [ ] Open Questions 列出了所有无法独立决定的点，而非强行给出结论
+- [ ] 完整模式已按 `StageHandoff.Review Executor` 档位执行 Step 8 审查并裁决 findings；内联模式已注明 `Review: N/A（内联模式）`
+- [ ] 审查发现指向**需求本身**时已停在 `blocked-upstream` + `Upstream Blocker: clarification + <reason>`，未自行改写需求
 
 ### 内联模式特定检查
 
@@ -328,6 +355,7 @@ INDEX.md 骨架与示例见 `docs/models/INDEX.md` 自身。
 5. **最小性验证**：能否删掉任何一个实体/字段而不影响需求实现？能 → 违反"若无必要勿增实体"
 6. **可引用验证**（文件级模式）：产出文档的每个实体、关系、不变量、派生关系、聚合都带 `<!-- anchor: <Namespace>.<Name> -->` HTML 注释形式的显式锚点。**内联模式免除此项**。
 7. **可追溯验证**（内联模式）：实现代码的结构是否体现了建模识别的元素？
+8. **审查验证**（完整模式）：Step 8 是否实际执行、档位是否等于 `StageHandoff.Review Executor`（不等时是否写了降级原因）、findings 是否逐条裁决？内联模式检查是否显式写了 `Review: N/A（内联模式）`。
 
 ### 产出即上游契约
 
@@ -350,6 +378,8 @@ INDEX.md 骨架与示例见 `docs/models/INDEX.md` 自身。
 > 跨模块的切分规划**可以**由调用方完成并传入清单；若调用方未切分，本 skill 在"多模块需求的处理"流程中产出切分提议并直接按提议推进，仅在有无法裁决的歧义时才请用户确认。
 
 ## 覆盖声明
+
+**v0.4.0**：新增 Step 8「审查建模产物」（仅完整模式），审查 prompt 由 `spec-driven-dev` 迁入本 skill 的 `prompts/modeling-review.md`；执行器档位取 `StageHandoff.Review Executor`，编排语境下把档位与审查记录写入 `StageResult`。
 
 **v0.3.1**：domain scenario 模板新增 2 个可选 slot（"已知歧义""反约定"）；新增 `docs/models/INDEX.md` 跨 scenario 索引约定（辅助导航，不持锚点，手工维护起步，自动化生成是 v0.4 候选）。
 
@@ -376,6 +406,14 @@ INDEX.md 骨架与示例见 `docs/models/INDEX.md` 自身。
 | 文件 | 何时读 |
 |------|--------|
 | `templates/model.md` | Step 7 完整模式产出时 |
+
+### 审查（prompts/）
+
+| 文件 | 何时读 |
+|------|--------|
+| `prompts/modeling-review.md` | Step 8 审查指令正文（三档共用） |
+| `../spec-driven-dev/guides/review.md` | Review Executor 三档语义、派生与降档规则的唯一真源 |
+| `../spec-driven-dev/templates/stage-result.md` | 编排语境下审查字段与 `blocked-upstream` 的登记格式 |
 
 ### 规则与规范（references/）
 

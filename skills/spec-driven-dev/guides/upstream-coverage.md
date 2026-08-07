@@ -91,7 +91,7 @@ Epic 涉及多个建模单元（scenario × name 组合），需**按身份分�
 扫描所有产物（矩阵 + `--refs-glob` 匹配到的文件）中的 `upstream-ref: <doc>#<anchor>` 和 `@upstream <doc>#<anchor>`，对每条：
 
 1. `<doc>` 的最后两段路径必须匹配 `<scenario>/<name>.md`，且 scenario 是 5 个固定 scenario 之一，且能通过身份匹配到某个 `--upstream` 列表中的已注册文件（**按身份匹配**——完整路径前缀仅作人类可读提示，脚本不校验其正确性；这让模块重构/移动不破坏历史 refs，但也意味着过期路径前缀不会被自动发现）。**单次运行中不允许两个 `--upstream` 文件共享同一身份**，否则脚本在加载阶段直接 exit 1；多单元场景需按身份分别注册
-2. `<anchor>` 必须匹配形状正则 `[A-Z][A-Za-z0-9]*\.[A-Za-z0-9._-]+`（大驼峰前缀 + `.` + 名字），且以 `<!-- anchor: <Name> -->` HTML 注释形式在该建模文件中声明（不接受 markdown heading / 纯加粗文本作为锚点）。**命名空间合法性**（前缀是否属于当前约定类别、是否适配对应 scenario）由 `prompts/upstream-review.md` 的建模审查兜底——脚本只做形状 + 存在性校验，`modeling-first` 扩展命名空间时无需改脚本
+2. `<anchor>` 必须匹配形状正则 `[A-Z][A-Za-z0-9]*\.[A-Za-z0-9._-]+`（大驼峰前缀 + `.` + 名字），且以 `<!-- anchor: <Name> -->` HTML 注释形式在该建模文件中声明（不接受 markdown heading / 纯加粗文本作为锚点）。**命名空间合法性**（前缀是否属于当前约定类别、是否适配对应 scenario）由 `../../modeling-first/prompts/modeling-review.md` 的建模审查兜底——脚本只做形状 + 存在性校验，`modeling-first` 扩展命名空间时无需改脚本
 
 由于锚点正则不包含括号/标点，嵌在中英文括号/逗号/句号中的引用会在正则层面自然截断，脚本不做额外剥离。任一失败 → CI 失败（exit 2），输出违规清单。
 
@@ -126,9 +126,9 @@ Epic 涉及多个建模单元（scenario × name 组合），需**按身份分�
 
 语义对齐的兜底在多层：
 
-1. **跨 agent 审查**（Spec/Scenario/Test review prompts 的"上游对齐检查"节）——人/agent 读代码和锚点比对
+1. **独立审查**（各 worker 的 Spec/Scenario/Test review prompts 的"上游对齐检查"节，档位见 `review.md`）——人/agent 读代码和锚点比对
 2. **测试本身**——测试名、断言对应锚点语义，Red Run 要求全红证明锚点行为尚未实现
-3. **人工 / Auto 裁决审查阶段**——Coverage Matrix Review 时必须至少抽样校对几条高风险条目的语义对齐
+3. **实现阶段的矩阵审查**——`feature-implementation-from-spec/prompts/impl-review.md` 的「Upstream Coverage Matrix 校验」节必须至少抽样校对几条高风险条目的语义对齐（编排层不再有独立的 Coverage Matrix Review 阶段）
 
 因此：位置存在性的 fail-closed 保证上游条目不被"悄悄漏掉"，语义对齐由审查链承担。agent 不得以"脚本通过了"为由跳过语义对齐审查。
 

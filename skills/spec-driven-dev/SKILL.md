@@ -2,7 +2,7 @@
 name: spec-driven-dev
 description: 规范驱动开发编排器。仅在用户明确要求执行 spec-driven-dev，或将 `--auto` / `--strict` 作为执行指令时触发；讨论、解释、诊断、比较或仅提及名称不触发。
 metadata:
-  version: 4.3.0
+  version: 5.0.0
   tags:
     - ai-workflow
     - spec-driven
@@ -40,9 +40,9 @@ metadata:
 4. 按 `guides/reuse.md` 检查已有阶段是否可复用，只重新执行 stale 阶段。
 5. Controller 按需澄清；复杂澄清在用户输入齐后可委派 `requirements-clarification`。
 6. 调用 `modeling-first`，或走已批准的 modeling exemption。
-7. 为内容阶段写 `StageHandoff`；若 `Worker Execution Policy = subagent-allowed`，通过宿主 subagent / Task 启动对应 Stage Worker，否则只在 workflow 明确允许 inline 时由 Controller 执行。
-8. 收集 `StageResult`，更新 `WorkflowCheckpoint` 和 `DecisionLog`。
-9. 对完成或复用的内容阶段执行、复用或记录 Review Decision。
+7. 为内容阶段写 `StageHandoff`，其中 `Review Executor` 按 `guides/review.md` 派生；若 `Worker Execution Policy = subagent-allowed`，通过宿主 subagent / Task 启动对应 Stage Worker，否则只在 workflow 明确允许 inline 时由 Controller 执行。
+8. 收集 `StageResult`，把其中的审查档位与路径抄进 `WorkflowCheckpoint.Review Results`，更新 `DecisionLog`。
+9. `StageResult.Status = blocked-upstream` 时按 `Upstream Blocker` 回退，不在当前阶段就地修复。
 10. gate 通过后进入下一阶段；最终运行机械校验并输出 summary。
 
 ## 架构设计
@@ -54,8 +54,8 @@ metadata:
 | Controller | 入口路由、stage gate、checkpoint、review decision、summary | `SKILL.md` |
 | Mode Workflow | Standard / Auto / Epic 的模式差异 | `workflows/*.md` |
 | Guide | 横切规则与阶段执行补充 | `guides/*.md` |
-| Worker Skill | 内容阶段的语义、模板和质量门槛 | 相邻 worker skill |
-| Review Prompt | 阶段审查清单和输出要求 | `prompts/*.md` |
+| Worker Skill | 内容阶段的语义、模板、质量门槛和**产物审查** | 相邻 worker skill |
+| Review Prompt | 编排层自有审查（豁免 / Plan）的清单和输出要求 | `prompts/*.md` |
 | Template | 编排产物字段格式 | `templates/*.md` |
 | Script | 可机械验证的 gate | `scripts/*.sh` |
 
@@ -63,13 +63,18 @@ metadata:
 
 核心边界：`multi-agent-loop` 只用于 Review，不用于内容阶段生产。
 
+**审查归属边界**：内容产物的审查归产出它的 worker skill 所有，本 skill 不为 modeling /
+tech-spec / test / implementation 启动独立 Review stage。本 skill 只保留两项审查——建模
+豁免审查与 Epic Plan 审查，因为它们审查的是编排层自己的产物。完整职责划分、Review
+Executor 三档语义与派生规则见 `guides/review.md`（三档的唯一真源，worker skill 也引用它）。
+
 ## 角色描述
 
 | 角色 | 负责 | 不负责 |
 |------|------|--------|
 | Controller / Orchestrator | 路由入口、写 handoff、启动 worker/reviewer、裁决 gate、更新 checkpoint、输出 summary | 不生产 worker 内容产物，不吞掉 Review judgment |
-| Stage Worker | 作为宿主 subagent / Task 加载目标 worker skill，消费 `StageHandoff`，生产正式 artifact 和 `StageResult` | 不直接与用户交互，不决定 workflow 是否进入下一阶段，不改写流程 gate |
-| Reviewer | 按 `guides/review.md` 和对应 `prompts/*-review.md`，通过 `multi-agent-loop` 独立审查已产出 artifact，输出 findings | 不直接修复，不裁决 findings 是否成立，不推进流程 |
+| Stage Worker | 作为宿主 subagent / Task 加载目标 worker skill，消费 `StageHandoff`，生产正式 artifact，**按 `Review Executor` 档位审查自己的产物**，生产 `StageResult` | 不直接与用户交互，不决定 workflow 是否进入下一阶段，不改写流程 gate，不跨 stage 回退（改为 `blocked-upstream`） |
+| Reviewer | 按 `guides/review.md` 和 `prompts/exemption-review.md` / `prompts/plan-review.md` 审查编排层产物，输出 findings | 不直接修复，不裁决 findings 是否成立，不推进流程，不审查 worker 内容产物 |
 
 ## 工作流程
 
@@ -89,24 +94,25 @@ metadata:
 Controller 在 Intake 阶段必须确立两项执行权限，并写入 `WorkflowCheckpoint`：
 
 - `Worker Execution Policy`：`subagent-allowed` 或 `controller-only`。前者允许 Controller 通过宿主 subagent / Task 启动内容阶段 worker；后者禁止启动内容阶段 subagent，Controller 只能在对应 workflow 明确允许 inline 的场景内执行，否则必须停为 `blocked:<reason>` 或升级给用户。
-- `Review Runner Policy`：`cross-agent-allowed` 或 `manual-only`。前者允许 Review stage
-  通过 `multi-agent-loop` 启动跨 agent runner；后者禁止跨 agent Review runner。只有
-  Assurance = Adaptive 且符合 Complexity × Risk 规则时才可记录合法 skip。
+- `Review Runner Policy`：`cross-agent-allowed` 或 `manual-only`。前者允许审查使用
+  `cross-agent` 档（`multi-agent-loop` 跨 agent runner）；后者禁止该档，按
+  `guides/review.md` 降为 `subagent`。降档不改变审查项，只降低独立性。Epic Plan Review
+  不可降档，缺少授权时必须阻塞或升级。
 
 Standard 模式下，Controller 必须询问用户这两项权限；用户未明确回答时分别按
 `controller-only` 和 `manual-only` 处理。Auto + Strict 推荐 subagent worker 与 cross-agent
 review runner；Auto + Adaptive 按阶段派生 recommendation，不做全局推荐。推荐不等于
 授权。只有当前用户消息或项目级 `AGENTS.md` 明确授权 subagent / delegation /
 parallel agent work / cross-agent review 时，Controller 才能写入 `subagent-allowed` /
-`cross-agent-allowed`。缺少权限时仅在当前内容阶段或 Review 被 Complexity、Risk、
-Assurance 规则强制要求对应执行器时阻塞；不得把缺少权限当成合法跳过理由。
+`cross-agent-allowed`。缺少权限时按 `guides/review.md` 降档；不可降档的两项
+（`Assurance = Strict`、Epic Plan Review）必须阻塞或升级。不得把缺少权限当成不审查的理由。
 
 | 条件 | 路由 |
 |------|------|
 | 指定 `--auto` | Interaction = Auto：自动推进，遇升级边界才暂停；不改变审查强度 |
 | 未指定 `--auto` | Interaction = Standard：关键 gate 等待人工确认 |
-| 明确指定 `--strict` / “严格完整流程” | Assurance = Strict：每个 Review 都执行 |
-| 未指定严格流程 | Assurance = Adaptive：按 Complexity × Risk 决定 Review |
+| 明确指定 `--strict` / “严格完整流程” | Assurance = Strict：所有阶段审查使用 `cross-agent` 档 |
+| 未指定严格流程 | Assurance = Adaptive：按 Complexity × Risk 决定 Review Executor 档位 |
 | 跨多个模块或需要模块契约 | Scope = Epic：先建模再 plan |
 | 缺少 goal / actors / trigger / scope / acceptance signals | 先澄清 |
 | 输入明确且单模块可承载 | Scope = Single，直接建模 |
@@ -118,42 +124,43 @@ Scope 与 Risk 必须从需求事实派生，不作为调用方随意选择的�
 
 方括号标注该步骤的 primary executor。多角色步骤不把所有角色塞进标题；协作角色写在下一行。Controller 始终拥有 gate 裁决权。
 
-| Step No. | Stage key | Stage name | Primary role | Executor / skill | StageResult key | Review result key | Review prompt |
-|----------|-----------|------------|--------------|------------------|-----------------|-------------------|---------------|
+| Step No. | Stage key | Stage name | Primary role | Executor / skill | StageResult key | Review result key | 审查归属 |
+|----------|-----------|------------|--------------|------------------|-----------------|-------------------|---------|
 | 1 | `intake` | `[Controller]: Intake And Route` | Controller | N/A | N/A | N/A | N/A |
-| 2 | `clarification` | `[Controller]: Clarify If Needed` | Controller | optional `requirements-clarification` | `<module>/clarification` | N/A | N/A |
-| 3 | `modeling` | `[Stage Worker]: Modeling` | Stage Worker | `modeling-first` | `<module>/modeling` | `<module>/modeling` | `prompts/upstream-review.md` or `prompts/exemption-review.md` |
-| 4 | `modeling-review` / `exemption-review` | `[Reviewer]: Modeling Review / Modeling Exemption Review` | Reviewer | `multi-agent-loop` | N/A | same as reviewed content key | see Step 3 |
-| 5 | `plan` | `[Controller]: Plan If Epic` | Controller | N/A | `_workflow/plan` | `_workflow/plan` | `prompts/plan-review.md` |
-| 6 | `plan-review` | `[Reviewer]: Plan Review` | Reviewer | `multi-agent-loop` | N/A | `_workflow/plan` | `prompts/plan-review.md` |
-| 7 | `tech-spec` | `[Stage Worker]: Tech Spec` | Stage Worker | `tech-spec-writing` | `<module>/tech-spec` | `<module>/tech-spec` | `prompts/spec-review.md` |
-| 8 | `spec-review` | `[Reviewer]: Spec Review` | Reviewer | `multi-agent-loop` | N/A | same as reviewed content key | `prompts/spec-review.md` |
-| 9 | `test-design-and-implementation` | `[Stage Worker]: Test Design And Implementation` | Stage Worker | `test-design-and-implementation` | `<module>/test-design-and-implementation` | `<module>/test-design-and-implementation` | `prompts/test-review.md` |
-| 10 | `test-review` | `[Reviewer]: Test Review` | Reviewer | `multi-agent-loop` | N/A | same as reviewed content key | `prompts/test-review.md` |
-| 11 | `feature-implementation` | `[Stage Worker]: Feature Implementation` | Stage Worker | `feature-implementation-from-spec` | `<module>/feature-implementation` | `<module>/feature-implementation` | `prompts/impl-review.md` |
-| 12 | `impl-review` | `[Reviewer]: Implementation Review` | Reviewer | `multi-agent-loop` | N/A | same as reviewed content key | `prompts/impl-review.md` |
-| 13 | `verification` / `epic-summary` | `[Controller]: Workflow Verification And Summary` | Controller | N/A | N/A | N/A | N/A |
+| 2 | `clarification` | `[Controller]: Clarify If Needed` | Controller | optional `requirements-clarification` | `<module>/clarification` | N/A | 不设独立审查 |
+| 3 | `modeling` | `[Stage Worker]: Modeling` | Stage Worker | `modeling-first`；走豁免时不调用，由 Controller 记录 `modeling_exemption` 并 inline 产出 `StageResult` | `<module>/modeling`（两条分支都必须产出） | `<module>/modeling` | worker 内部（`modeling-first/prompts/modeling-review.md`） |
+| 4 | `exemption-review` | `[Reviewer]: Modeling Exemption Review` | Reviewer | Controller 自有审查 | N/A | `<module>/modeling` | 本 skill（`prompts/exemption-review.md`） |
+| 5 | `plan` | `[Controller]: Plan If Epic` | Controller | N/A | `_workflow/plan` | `_workflow/plan` | 本 skill（步骤 6） |
+| 6 | `plan-review` | `[Reviewer]: Plan Review` | Reviewer | `multi-agent-loop` | N/A | `_workflow/plan` | 本 skill（`prompts/plan-review.md`） |
+| 7 | `tech-spec` | `[Stage Worker]: Tech Spec` | Stage Worker | `tech-spec-writing` | `<module>/tech-spec` | `<module>/tech-spec` | worker 内部（`tech-spec-writing/prompts/spec-review.md`） |
+| 8 | `test-design-and-implementation` | `[Stage Worker]: Test Design And Implementation` | Stage Worker | `test-design-and-implementation` | `<module>/test-design-and-implementation` | `<module>/test-design-and-implementation` | worker 内部（场景审查 + 测试代码审查） |
+| 9 | `feature-implementation` | `[Stage Worker]: Feature Implementation` | Stage Worker | `feature-implementation-from-spec` | `<module>/feature-implementation` | `<module>/feature-implementation` | worker 内部（`feature-implementation-from-spec/prompts/impl-review.md`） |
+| 10 | `verification` / `epic-summary` | `[Controller]: Workflow Verification And Summary` | Controller | N/A | N/A | N/A | N/A |
 
-非 Epic 场景跳过 `plan` / `plan-review`。Epic 在 Plan 之后按模块重复步骤 7-12。Review stage 执行细节见 `guides/review.md`。
+三个条件步骤：步骤 4 只在走建模豁免时执行（走实际建模时由 `modeling-first` 内部审查
+替代）；步骤 5 / 6 只在 Scope = Epic 时执行。非 Epic + 实际建模的常规路径是 7 步。
 
-`<module>` 在 Epic 模块步骤使用 plan 模块名，Epic 级步骤使用 `_workflow`，非 Epic 固定为 `single`。`Stage Results` 与 `Review Results` 必须使用同一个被审查内容 key 配对，例如 `payment/tech-spec`；Review stage 自身不创建 `StageResult`。
+Epic 在 Plan 之后按模块重复步骤 7-9。审查执行细节、Review Executor 三档与派生规则见
+`guides/review.md`。
+
+`<module>` 在 Epic 模块步骤使用 plan 模块名，Epic 级步骤使用 `_workflow`，非 Epic 固定为 `single`。`Stage Results` 与 `Review Results` 必须使用同一个被审查内容 key 配对，例如 `payment/tech-spec`；编排层自有审查（步骤 4 / 6）不为**审查 stage 自身**创建 `StageResult`；被它审查的内容 stage（`<module>/modeling`、`_workflow/plan`）仍必须产出 `StageResult`，否则机械校验遍历不到该 key，档位下限失效（见 `guides/review.md`）。
 
 ### 编排契约
 
 | Artifact | 是否落盘 | 默认路径规则 |
 |----------|----------|--------------|
-| `StageHandoff` | 是；内容阶段需要，Review stage 不使用 | `.spec-driven-dev/<run>/<module>/<stage-key>/handoff.md` |
+| `StageHandoff` | 是；内容阶段需要，编排层自有审查不使用 | `.spec-driven-dev/<run>/<module>/<stage-key>/handoff.md` |
 | `StageResult` | 是；内容阶段和 Epic Plan 需要 | `.spec-driven-dev/<run>/<module>/<stage-key>/stage-result.md` |
 | `WorkflowCheckpoint` | 是；每个阶段完成后必须更新 | `.spec-driven-dev/<run>/<module>/checkpoint.md` |
 | `DecisionLog` | 是；追加写入日志文件，不是每条一个文件 | `.spec-driven-dev/<run>/<module>/decision-log.md` |
 
 `<run>` 在 Epic 场景使用 Epic name，非 Epic 固定为 `single`。`<module>` 与 `<stage-key>` 按 Stage Registry 取值。`Stage Results`、`Review Results`、`Artifact Index` 与 `DecisionLog.当前阶段` 的索引 key 统一写成 `<module>/<stage-key>`。
 
-Review artifact 仍由 `multi-agent-loop` 写入 `.agent-loop/<task-name>/r<N>/agent-output.md` 和 `agent-judgment.md`；`.spec-driven-dev` 只在 checkpoint / decision log 中登记 review result 路径和 controller judgment 摘要。若用户或项目选择不同路径，Controller 必须在首次 `DecisionLog` 和 `WorkflowCheckpoint.Context Summary` 中记录实际路径。后续所有 checkpoint 索引以实际路径为准。
+`cross-agent` 档的 Review artifact 由 `multi-agent-loop` 写入 `.agent-loop/<task-name>/r<N>/agent-output.md` 和 `agent-judgment.md`；`subagent` / `self` 档把裁决清单写在该阶段 `StageResult` 的「审查记录」节内。两种情况下 `.spec-driven-dev` 都只在 checkpoint / decision log 中登记 review result 路径。若用户或项目选择不同路径，Controller 必须在首次 `DecisionLog` 和 `WorkflowCheckpoint.Context Summary` 中记录实际路径。后续所有 checkpoint 索引以实际路径为准。
 
 首次创建 `.spec-driven-dev/<run>/` 之前，Controller 必须运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/ensure-workdir-exclude.sh [workdir]`，把 `.spec-driven-dev/` 写入 `<workdir>/.git/info/exclude`（per-clone 级，不修改团队 .gitignore；幂等，多次调用安全），避免编排产物污染项目工作树。对应 multi-agent-loop 的 `.agent-loop/` exclude 处理。
 
-进入下一内容阶段前，上一内容阶段必须有正式 artifact、`StageResult.Status = done`、Review Decision 和已落盘 checkpoint。
+进入下一内容阶段前，上一内容阶段必须有正式 artifact、`StageResult.Status = done`、已抄入 `Review Results` 的审查记录和已落盘 checkpoint。
 
 已有内容阶段可按 `guides/reuse.md` 复用。复用不伪造新的 `StageResult`：保留原
 Stage Results / Review Results 路径，在 `WorkflowCheckpoint.Reuse Decisions` 和
@@ -162,25 +169,37 @@ stale；最终机械校验不因复用而跳过。
 
 ### 审查契约
 
-- `executed:<review-result-path>`：按 `guides/review.md` 启动 `multi-agent-loop`，加载对应 review prompt，并完成 controller judgment。
-- `skipped:<complexity + risk + reason>`：仅 Assurance = Adaptive 且符合
-  `guides/complexity.md` 与 `guides/risk.md` 时允许。Interaction = Auto / Standard
-  不改变能否跳过；`Review Runner Policy = manual-only` 不是独立跳过理由。
+内容阶段的审查由 worker 执行，Controller 只负责**派发档位**和**登记证据**。
 
-Assurance = Strict 时 Review Decision 只能是 `executed`。Assurance = Adaptive 时，
-High Risk 模块的 Test Review 与 Implementation Review 也只能是 `executed`；Spec Review
-和 Modeling Review 仍按 Complexity 判断。Clarification 阶段不设独立 Review。Review
-轮次完全由 `multi-agent-loop` 的收敛协议控制，本 skill 不复制轮次规则。
+**派发**：写 `StageHandoff` 时按 `guides/review.md` 的派生规则计算 `Review Executor`
+（`cross-agent | subagent | self`），输入是 Assurance、Complexity、Risk Level 与
+`Review Runner Policy`。worker 不得自行提档。
 
-非法状态：`StageResult.Status = done` 后，`Next Action` 不得直接指向下一 content worker；必须先完成 Review Decision 并更新 `WorkflowCheckpoint.Review Results`。
+**登记**：读 `StageResult` 时把 `Review Executor` + `Review Result` 抄进
+`WorkflowCheckpoint.Review Results`，格式 `<executor>:<path>`。Controller 不改写 worker
+上报的档位；发现降档（`Review Executor` ≠ `Review Executor Derived`）时按
+`Review Downgrade Reason` 判断是否合法，非法则停为 blocker。
+
+`skipped` 不是合法值——每个内容阶段都必须有审查记录，最低档是 `self`。Clarification
+阶段不设独立审查。`cross-agent` 档的轮次完全由 `multi-agent-loop` 的收敛协议控制，本
+skill 不复制轮次规则。
+
+**上游回退**：`StageResult.Status = blocked-upstream` 时，Controller 按 `Upstream Blocker`
+指向的 stage 回退，使该阶段及其下游 stale，不在当前阶段就地修复。合法回退目标见
+`guides/review.md`。
+
+非法状态：`StageResult.Status = done` 后，`Next Action` 不得直接指向下一 content
+worker；必须先把审查字段抄进 `WorkflowCheckpoint.Review Results`。
 
 ### 不可跳过校验
 
 - 引用建模单元时运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh`。
-- Epic plan 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-plan-structure.sh`，并执行 Plan Review。
-- Workflow Verification 完成前运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh` 校验 `WorkflowCheckpoint.Stage Results` / `Review Results` 配对。
-- 走 modeling exemption 时执行 Modeling Exemption Review。
-- High Risk 模块必须执行 Test Review 与 Implementation Review。
+- Epic plan 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-plan-structure.sh`，并以 `cross-agent` 档执行 Plan Review。
+- Workflow Verification 完成前运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh` 校验 `WorkflowCheckpoint.Stage Results` / `Review Results` 配对与档位合法性。
+- 走 modeling exemption 时执行 Modeling Exemption Review，档位不低于 `subagent`（宿主无可用 subagent 时按 `guides/review.md` 降为 `self` 并留痕）。**豁免路径仍必须由 Controller inline 产出 `<module>/modeling` 的 `StageResult` 并登记到 checkpoint**——`check-review-results.sh` 只遍历 `Stage Results` 的 key，缺这条记录会让豁免审查的档位下限完全不被校验。
+- Assurance = Strict 时所有阶段派生为 `cross-agent`，且**不可降档**——缺少授权必须阻塞或升级，不得静默降级为名义 Strict。
+- High Risk 模块的 test / implementation 阶段派生为 `cross-agent`；该条可因缺少授权按 `guides/review.md` 逐级降档（`manual-only` → `subagent`，再叠加 `controller-only` → `self`），但每一次降档都必须在 `StageResult.Review Downgrade Reason` 留痕。
+- Epic Plan Review 不可降档。
 - 复用阶段仍必须通过最终机械校验；输入签名不匹配时不得复用。
 
 ### 补充文件
@@ -193,7 +212,7 @@ High Risk 模块的 Test Review 与 Implementation Review 也只能是 `executed
 ### 完成定义
 
 workflow 完成意味着：澄清已按需完成，建模或豁免已就绪，规格/测试/实现按序完成或被
-有效复用，每个内容阶段都有 `StageHandoff`、`StageResult` 和合法 Review Decision，
+有效复用，每个内容阶段都有 `StageHandoff`、`StageResult` 和合法档位的审查记录，
 checkpoint 与机械校验通过，最终状态可由 `DeliveredChange` 和 summary 说明。
 
 ## 引用资料
@@ -203,11 +222,11 @@ checkpoint 与机械校验通过，最终状态可由 `DeliveredChange` 和 summ
 脚本与模板随 skill 一起分发，运行时直接从 skill 目录调用；不需要复制到目标项目仓库。目标项目里没有这些脚本不是合法跳过理由。命令示例中的 `$SPEC_DRIVEN_DEV_SKILL_DIR` 指本 skill 安装目录的绝对路径。
 
 - `workflows/*.md` — Standard / Auto / Epic 模式补充
-- `guides/complexity.md` — 复杂度分级与 Adaptive Review 触发
-- `guides/risk.md` — 独立风险分级与 High Risk 强制 Review
+- `guides/complexity.md` — 复杂度分级与 Review Executor 档位输入
+- `guides/risk.md` — 独立风险分级与 High Risk 档位强制
 - `guides/reuse.md` — 阶段输入签名、复用与失效传播
-- `guides/review.md` — Review stage 执行
+- `guides/review.md` — **Review Executor 三档的唯一真源**：职责划分、派生规则、降档、上游回退、StageResult 审查字段契约。四个内容 worker skill 也引用本文件
 - `guides/upstream-ref.md` / `guides/upstream-coverage.md` — 上游追溯规则
-- `prompts/*.md` — 各阶段 Review prompt
+- `prompts/exemption-review.md` / `prompts/plan-review.md` — 编排层自有审查 prompt（内容阶段的审查 prompt 已移入各 worker skill）
 - `templates/*.md` — 编排产物模板
 - `scripts/*.sh` — 机械校验脚本（`check-*.sh`）+ 工作目录初始化（`ensure-workdir-exclude.sh`）

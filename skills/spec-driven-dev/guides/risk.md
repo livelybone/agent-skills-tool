@@ -35,21 +35,27 @@ Risk Evidence: <命中的信号及具体文件/规则；Normal 时说明为何�
 Risk 必须从 requirement、模型、plan、现有代码和外部契约派生，不允许由调用方随意传入
 一个低风险值。证据冲突或信息不足时按 High。
 
-## Review Overlay
+## Review Executor Overlay
 
-- Assurance = Strict：所有 Review 执行，Risk 不再增加或减少阶段。
-- Assurance = Adaptive + High：
-  - Test Review 必须 `executed`。
-  - Implementation Review 必须 `executed`。
-  - Modeling Review 与 Spec Review 仍按 Complexity 判断。
-- Assurance = Adaptive + Normal：所有 Review 按 `guides/complexity.md` 判断。
-- Modeling Exemption Review 与 Epic Plan Review 始终执行。
+Risk 的作用是**抬高档位下限**，不改变阶段顺序，也不能下调档位。完整求值顺序见
+`guides/review.md`（唯一真源）。
 
-`Review Runner Policy = manual-only` 不构成跳过理由。若 Review 被本规则强制但没有
-cross-agent 授权，workflow 必须阻塞或升级。
+- Assurance = Strict：所有阶段 `cross-agent`，Risk 不再额外抬升。
+- Assurance = Adaptive + High Risk：
+  - `test-design-and-implementation` 阶段必须 `cross-agent`。
+  - `feature-implementation` 阶段必须 `cross-agent`。
+  - `modeling` 与 `tech-spec` 阶段仍按 Complexity 派生档位。
+- Assurance = Adaptive + Normal Risk：所有阶段按 `guides/complexity.md` 派生档位。
+- Epic Plan Review 恒定 `cross-agent`；建模豁免审查恒定不低于 `subagent`（**仅 Adaptive**；宿主无可用 subagent 时可降为 `self` 并留痕。Strict 下沿用规则 2 为 `cross-agent` 且不可降档）。
+
+`Review Runner Policy = manual-only` 不构成不审查的理由。被本规则抬到 `cross-agent`
+但缺少授权时，按 `guides/review.md` 降为 `subagent` 并留痕。两项例外不可降档，必须阻塞
+或升级：`Assurance = Strict`（用户显式索要最高强度，静默降档等于交付名义 Strict）与
+Epic Plan Review。
 
 ## 失效规则
 
 范围、接口、持久化行为、权限边界、外部副作用或部署目标变化时必须重新判定 Risk。
-Normal → High 会使已有 Test / Implementation Review skip 失效；内容产物是否仍可复用
-按 `guides/reuse.md` 单独判断。
+Normal → High 会使已完成的 test / implementation 阶段中**实际档位低于 `cross-agent`**
+的审查记录失效，必须以 `cross-agent` 档重审；内容产物是否仍可复用按 `guides/reuse.md`
+单独判断。

@@ -20,7 +20,7 @@
 4. **Baseline**
    - 是否已在写代码前运行当前 spec 范围内测试？
    - 是否已区分范围内失败和无关失败？
-   - 若 baseline 意外全绿，是否已停止并回退 `test-design-and-implementation`？
+   - 若 baseline 意外全绿，是否已停止并写 `blocked-upstream` + `Upstream Blocker: test-design-and-implementation + <reason>`？（不得自行调用上游 skill）
 
 5. **Implementation Scope**
    - spec 中定义了哪些功能域、服务、组件或流程？
@@ -30,7 +30,7 @@
 
 6. **Edit Boundaries**
    - 是否只会改实现代码，而不去重写已批准测试？
-   - 若测试看起来不合理，是否会停止并回退上游，而不是直接改测试？
+   - 若测试看起来不合理，是否会停止并写 `blocked-upstream` + `Upstream Blocker`，而不是直接改测试或自行调用上游 skill？
 
 ## 交付前自检（Pre-Delivery Self-Check）
 

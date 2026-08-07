@@ -121,9 +121,12 @@ case "$modeling_status_lower" in
   models-ready|exemption-approved|modeling-blocked) modeling_status="$modeling_status_lower" ;;
   *) echo "Invalid or missing Modeling Status in checkpoint" >&2; exit 3 ;;
 esac
+# Fail closed: an unrecognized Scope must not silently fall through to
+# single-module, which would disable the Epic Plan Review floor entirely.
 case "$scope_lower" in
   epic) scope="epic" ;;
-  *) scope="single-module" ;;
+  single-module) scope="single-module" ;;
+  *) echo "Invalid or missing Scope in checkpoint" >&2; exit 3 ;;
 esac
 
 stage_keys=$(extract_section "**Stage Results**:" | extract_keys || true)
@@ -141,38 +144,96 @@ get_review_value() {
     awk -F'\t' -v expected="$expected_key" '$1 == expected { print $2 }'
 }
 
+# Review Executor tiers, ordered by independence. See guides/review.md.
+executor_rank() {
+  case "$1" in
+    self) printf '0' ;;
+    subagent) printf '1' ;;
+    cross-agent) printf '2' ;;
+    *) printf -- '-1' ;;
+  esac
+}
+
+executor_name() {
+  case "$1" in
+    0) printf 'self' ;;
+    1) printf 'subagent' ;;
+    2) printf 'cross-agent' ;;
+    *) printf 'unknown' ;;
+  esac
+}
+
+# Derive the minimum required tier for a stage, then apply the authorization
+# ceilings that guides/review.md allows as legal downgrades.
 validate_review_value() {
-  local key="$1" value="$2" expected_skip
-  if [[ "$value" =~ ^executed:[^[:space:]]+$ ]]; then
-    if [[ "$review_policy" == "manual-only" ]]; then
-      echo "Review Runner Policy 'manual-only' cannot execute review: $key" >&2
-      return 3
-    fi
-    return 0
+  local key="$1" value="$2"
+  local executor rank required=0 no_downgrade=0
+
+  if [[ ! "$value" =~ ^(cross-agent|subagent|self):[^[:space:]]+$ ]]; then
+    echo "Malformed Review Results entry for key: $key" >&2
+    echo "  expected <cross-agent|subagent|self>:<review-result-path>, got: $value" >&2
+    return 3
+  fi
+  executor="${value%%:*}"
+  rank=$(executor_rank "$executor")
+
+  # Floor 1 — Complexity contribution (guides/complexity.md).
+  case "$complexity_lower" in
+    medium|complex) required=2 ;;
+    simple) required=1 ;;
+    trivial) required=0 ;;
+  esac
+
+  # Floor 2 — Modeling Exemption Review: subagent floor, Complexity does not apply.
+  if [[ "$modeling_status" == "exemption-approved" && "$key" == */modeling ]]; then
+    required=1
   fi
 
-  expected_skip="skipped:${complexity_label} + ${risk_label} + "
-  if [[ "$value" != "$expected_skip"* ]]; then
-    echo "Malformed or mismatched Review Results entry for key: $key" >&2
-    return 3
-  fi
-  if [[ "$assurance" == "strict" ]]; then
-    echo "Strict assurance cannot skip review: $key" >&2
-    return 3
-  fi
-  if [[ "$modeling_status" == "exemption-approved" && "$key" == */modeling ]]; then
-    echo "Modeling Exemption Review cannot be skipped: $key" >&2
-    return 3
-  fi
-  if [[ "$scope" == "epic" && "$key" == */plan ]]; then
-    echo "Epic Plan Review cannot be skipped: $key" >&2
-    return 3
-  fi
+  # Floor 3 — High Risk raises test/implementation to cross-agent.
   if [[ "$risk" == "high" ]] &&
     [[ "$key" == */test-design-and-implementation || "$key" == */feature-implementation ]]; then
-    echo "High Risk requires executed Test and Implementation Review: $key" >&2
+    required=2
+  fi
+
+  # Floor 4 — Strict raises every stage to cross-agent and forbids downgrade.
+  # Silently downgrading a user-requested Strict run would deliver a workflow
+  # that is nominally strict but is not; block instead.
+  if [[ "$assurance" == "strict" ]]; then
+    required=2
+    no_downgrade=1
+  fi
+
+  # Floor 5 — Epic Plan Review is cross-agent and not downgradable.
+  if [[ "$scope" == "epic" && "$key" == */plan ]]; then
+    required=2
+    no_downgrade=1
+  fi
+
+  # Ceiling — an executor the workflow was never authorized to use.
+  if [[ "$review_policy" == "manual-only" && "$executor" == "cross-agent" ]]; then
+    echo "Review Runner Policy 'manual-only' cannot use cross-agent executor: $key" >&2
     return 3
   fi
+  if [[ "$worker_policy" == "controller-only" && "$executor" == "subagent" ]]; then
+    echo "Worker Execution Policy 'controller-only' cannot use subagent executor: $key" >&2
+    return 3
+  fi
+
+  # Legal downgrades from missing authorization.
+  if [[ "$no_downgrade" == "0" ]]; then
+    if [[ "$review_policy" == "manual-only" && "$required" -gt 1 ]]; then
+      required=1
+    fi
+    if [[ "$worker_policy" == "controller-only" && "$required" -gt 0 ]]; then
+      required=0
+    fi
+  fi
+
+  if [[ "$rank" -lt "$required" ]]; then
+    echo "Review Executor '$executor' below required tier '$(executor_name "$required")' for key: $key" >&2
+    return 3
+  fi
+  return 0
 }
 
 while IFS= read -r key; do

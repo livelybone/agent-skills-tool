@@ -8,7 +8,7 @@ if [[ -z "$CHECK_SCRIPT" || ! -x "$CHECK_SCRIPT" ]]; then
   exit 1
 fi
 
-TEST_DIR=$(mktemp -d)
+TEST_DIR=$(mktemp -d "${TMPDIR:-/tmp}/check-review-results.XXXXXX")
 trap 'rm -rf "$TEST_DIR"' EXIT
 cd "$TEST_DIR"
 failures=0
@@ -36,6 +36,10 @@ ${review_value}
 EOF
 }
 
+as_exemption() {
+  printf '%s' "${1/$'**Modeling Status**: models-ready\n'/$'**Modeling Status**: exemption-approved\n'}"
+}
+
 run_case() {
   local name="$1" expected="$2" content="$3" actual
   printf '%s\n' "$content" > checkpoint.md
@@ -55,60 +59,165 @@ review_line() {
   printf '%s' "- \`$1\`: $2"
 }
 
-run_case "strict executed" 0 "$(make_checkpoint \
+JUDGMENT=.agent-loop/impl-review-single/r1/agent-judgment.md
+INLINE='docs/spec.md#review'
+
+# --- tier floor: Complexity ---------------------------------------------------
+
+run_case "trivial accepts self" 0 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/tech-spec "$(review_line single/tech-spec "self:$INLINE")")" || ((failures++))
+
+run_case "simple rejects self" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Simple Normal \
+  single/tech-spec "$(review_line single/tech-spec "self:$INLINE")")" || ((failures++))
+
+run_case "simple accepts subagent" 0 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Simple Normal \
+  single/tech-spec "$(review_line single/tech-spec "subagent:$INLINE")")" || ((failures++))
+
+run_case "medium rejects subagent" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Medium Normal \
+  single/tech-spec "$(review_line single/tech-spec "subagent:$INLINE")")" || ((failures++))
+
+run_case "complex accepts cross-agent" 0 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Complex Normal \
+  single/tech-spec "$(review_line single/tech-spec "cross-agent:$JUDGMENT")")" || ((failures++))
+
+# --- tier floor: Assurance = Strict -------------------------------------------
+
+run_case "strict accepts cross-agent" 0 "$(make_checkpoint \
   auto strict subagent-allowed cross-agent-allowed single-module Complex High \
   single/feature-implementation \
-  "$(review_line single/feature-implementation \
-    executed:.agent-loop/impl-review-single/r1/agent-judgment.md)")" || ((failures++))
+  "$(review_line single/feature-implementation "cross-agent:$JUDGMENT")")" || ((failures++))
 
-run_case "auto adaptive skip" 0 "$(make_checkpoint \
-  auto adaptive controller-only manual-only single-module Trivial Normal \
-  single/tech-spec \
-  "$(review_line single/tech-spec 'skipped:Trivial + Normal + controller check')")" ||
-  ((failures++))
+run_case "strict rejects self" 3 "$(make_checkpoint \
+  standard strict subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/tech-spec "$(review_line single/tech-spec "self:$INLINE")")" || ((failures++))
 
-run_case "strict rejects skip" 3 "$(make_checkpoint \
-  standard strict subagent-allowed cross-agent-allowed single-module Simple Normal \
-  single/tech-spec \
-  "$(review_line single/tech-spec 'skipped:Simple + Normal + forbidden')")" ||
-  ((failures++))
+run_case "strict rejects subagent" 3 "$(make_checkpoint \
+  standard strict subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/tech-spec "$(review_line single/tech-spec "subagent:$INLINE")")" || ((failures++))
 
-modeling_exemption=$(make_checkpoint \
-  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
-  single/modeling \
-  "$(review_line single/modeling 'skipped:Trivial + Normal + forbidden')")
-modeling_exemption=${modeling_exemption/$'**Modeling Status**: models-ready\n'/$'**Modeling Status**: exemption-approved\n'}
-run_case "modeling exemption rejects skip" 3 "$modeling_exemption" || ((failures++))
+run_case "strict not downgradable by manual-only" 3 "$(make_checkpoint \
+  standard strict subagent-allowed manual-only single-module Trivial Normal \
+  single/tech-spec "$(review_line single/tech-spec "subagent:$INLINE")")" || ((failures++))
 
-run_case "high risk test rejects skip" 3 "$(make_checkpoint \
+run_case "strict not downgradable by controller-only" 3 "$(make_checkpoint \
+  standard strict controller-only manual-only single-module Trivial Normal \
+  single/tech-spec "$(review_line single/tech-spec "self:$INLINE")")" || ((failures++))
+
+# --- tier floor: High Risk ----------------------------------------------------
+
+run_case "high risk test rejects subagent" 3 "$(make_checkpoint \
   auto adaptive subagent-allowed cross-agent-allowed single-module Trivial High \
   single/test-design-and-implementation \
-  "$(review_line single/test-design-and-implementation \
-    'skipped:Trivial + High + forbidden')")" || ((failures++))
+  "$(review_line single/test-design-and-implementation "subagent:$INLINE")")" || ((failures++))
 
-run_case "high risk implementation rejects skip" 3 "$(make_checkpoint \
+run_case "high risk impl rejects subagent" 3 "$(make_checkpoint \
   standard adaptive subagent-allowed cross-agent-allowed single-module Simple High \
   single/feature-implementation \
-  "$(review_line single/feature-implementation 'skipped:Simple + High + forbidden')")" ||
-  ((failures++))
+  "$(review_line single/feature-implementation "subagent:$INLINE")")" || ((failures++))
 
-run_case "high risk spec may skip" 0 "$(make_checkpoint \
-  standard adaptive controller-only manual-only single-module Trivial High \
-  single/tech-spec \
-  "$(review_line single/tech-spec 'skipped:Trivial + High + manual check')")" ||
-  ((failures++))
+run_case "high risk spec keeps complexity floor" 0 "$(make_checkpoint \
+  standard adaptive subagent-allowed cross-agent-allowed single-module Trivial High \
+  single/tech-spec "$(review_line single/tech-spec "self:$INLINE")")" || ((failures++))
 
-run_case "manual-only rejects executed" 3 "$(make_checkpoint \
-  standard adaptive controller-only manual-only single-module Medium Normal \
-  single/tech-spec \
-  "$(review_line single/tech-spec \
-    executed:.agent-loop/spec-review-single/r1/agent-judgment.md)")" || ((failures++))
+# --- tier floor: Modeling Exemption Review ------------------------------------
 
-run_case "epic plan rejects skip" 3 "$(make_checkpoint \
+run_case "exemption rejects self" 3 "$(as_exemption "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/modeling "$(review_line single/modeling "self:$INLINE")")")" || ((failures++))
+
+run_case "exemption accepts subagent" 0 "$(as_exemption "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/modeling "$(review_line single/modeling "subagent:$INLINE")")")" || ((failures++))
+
+run_case "modeling without exemption keeps complexity floor" 0 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/modeling "$(review_line single/modeling "self:$INLINE")")" || ((failures++))
+
+# --- tier floor: Epic Plan Review (not downgradable) --------------------------
+
+run_case "epic plan rejects subagent" 3 "$(make_checkpoint \
   auto adaptive subagent-allowed cross-agent-allowed epic Medium Normal \
-  _workflow/plan \
-  "$(review_line _workflow/plan 'skipped:Medium + Normal + forbidden')")" ||
-  ((failures++))
+  _workflow/plan "$(review_line _workflow/plan "subagent:$INLINE")")" || ((failures++))
+
+run_case "epic plan not downgradable by manual-only" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed manual-only epic Medium Normal \
+  _workflow/plan "$(review_line _workflow/plan "subagent:$INLINE")")" || ((failures++))
+
+run_case "epic plan accepts cross-agent" 0 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed epic Medium Normal \
+  _workflow/plan "$(review_line _workflow/plan "cross-agent:$JUDGMENT")")" || ((failures++))
+
+# --- rule interaction: exemption floor is overridden by Strict (rule 2) -------
+
+run_case "exemption under strict requires cross-agent" 3 "$(as_exemption "$(make_checkpoint \
+  auto strict subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/modeling "$(review_line single/modeling "subagent:$INLINE")")")" || ((failures++))
+
+run_case "exemption under strict accepts cross-agent" 0 "$(as_exemption "$(make_checkpoint \
+  auto strict subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/modeling "$(review_line single/modeling "cross-agent:$JUDGMENT")")")" || ((failures++))
+
+# --- rule 3 (High Risk) is downgradable by manual-only ------------------------
+
+run_case "high risk downgrades to subagent under manual-only" 0 "$(make_checkpoint \
+  auto adaptive subagent-allowed manual-only single-module Trivial High \
+  single/feature-implementation \
+  "$(review_line single/feature-implementation "subagent:$INLINE")")" || ((failures++))
+
+# --- authorization ceilings ---------------------------------------------------
+
+run_case "manual-only rejects cross-agent" 3 "$(make_checkpoint \
+  standard adaptive subagent-allowed manual-only single-module Medium Normal \
+  single/tech-spec "$(review_line single/tech-spec "cross-agent:$JUDGMENT")")" || ((failures++))
+
+run_case "manual-only downgrades medium to subagent" 0 "$(make_checkpoint \
+  standard adaptive subagent-allowed manual-only single-module Medium Normal \
+  single/tech-spec "$(review_line single/tech-spec "subagent:$INLINE")")" || ((failures++))
+
+run_case "controller-only rejects subagent" 3 "$(make_checkpoint \
+  standard adaptive controller-only manual-only single-module Simple Normal \
+  single/tech-spec "$(review_line single/tech-spec "subagent:$INLINE")")" || ((failures++))
+
+run_case "controller-only downgrades to self" 0 "$(make_checkpoint \
+  standard adaptive controller-only manual-only single-module Complex Normal \
+  single/tech-spec "$(review_line single/tech-spec "self:$INLINE")")" || ((failures++))
+
+# Platform-level "no subagent available" has no invisible path: it must be recorded
+# as controller-only. subagent-allowed + self stays a rejection.
+run_case "subagent-allowed rejects unrecorded self downgrade" 3 "$(make_checkpoint \
+  standard adaptive subagent-allowed cross-agent-allowed single-module Simple Normal \
+  single/tech-spec "$(review_line single/tech-spec "self:$INLINE")")" || ((failures++))
+
+run_case "subagent-allowed rejects unrecorded exemption self" 3 "$(as_exemption "$(make_checkpoint \
+  standard adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/modeling "$(review_line single/modeling "self:$INLINE")")")" || ((failures++))
+
+run_case "controller-only downgrades exemption to self" 0 "$(as_exemption "$(make_checkpoint \
+  standard adaptive controller-only manual-only single-module Trivial Normal \
+  single/modeling "$(review_line single/modeling "self:$INLINE")")")" || ((failures++))
+
+# --- format and pairing -------------------------------------------------------
+
+run_case "rejects legacy executed value" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/tech-spec "$(review_line single/tech-spec "executed:$JUDGMENT")")" || ((failures++))
+
+run_case "rejects legacy skipped value" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/tech-spec \
+  "$(review_line single/tech-spec 'skipped:Trivial + Normal + reason')")" || ((failures++))
+
+run_case "rejects unknown executor" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/tech-spec "$(review_line single/tech-spec "peer:$INLINE")")" || ((failures++))
+
+run_case "rejects missing path" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/tech-spec "$(review_line single/tech-spec 'self:')")" || ((failures++))
 
 run_case "clarification exempt" 0 "$(make_checkpoint \
   auto adaptive controller-only manual-only single-module Simple Normal \
@@ -118,18 +227,14 @@ run_case "missing review" 2 "$(make_checkpoint \
   standard adaptive subagent-allowed cross-agent-allowed single-module Medium Normal \
   single/tech-spec '')" || ((failures++))
 
-run_case "skip metadata mismatch" 3 "$(make_checkpoint \
-  standard adaptive controller-only manual-only single-module Trivial Normal \
-  single/tech-spec \
-  "$(review_line single/tech-spec 'skipped:Simple + Normal + mismatch')")" ||
-  ((failures++))
-
 duplicate_content=$(make_checkpoint \
-  standard adaptive controller-only manual-only single-module Trivial Normal \
+  standard adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
   single/tech-spec \
-  "$(review_line single/tech-spec 'skipped:Trivial + Normal + first')
-$(review_line single/tech-spec 'skipped:Trivial + Normal + second')")
+  "$(review_line single/tech-spec "self:$INLINE")
+$(review_line single/tech-spec "self:other.md#review")")
 run_case "duplicate review" 3 "$duplicate_content" || ((failures++))
+
+# --- checkpoint header validation ---------------------------------------------
 
 missing_assurance=$(make_checkpoint \
   standard adaptive controller-only manual-only single-module Trivial Normal \
@@ -137,15 +242,26 @@ missing_assurance=$(make_checkpoint \
 missing_assurance=${missing_assurance/$'**Assurance Profile**: adaptive\n'/}
 run_case "missing assurance" 3 "$missing_assurance" || ((failures++))
 
-invalid_risk=$(make_checkpoint \
+run_case "invalid risk" 3 "$(make_checkpoint \
   standard adaptive controller-only manual-only single-module Trivial Medium \
-  single/clarification '')
-run_case "invalid risk" 3 "$invalid_risk" || ((failures++))
+  single/clarification '')" || ((failures++))
 
 missing_risk_evidence=$(make_checkpoint \
   standard adaptive controller-only manual-only single-module Trivial Normal \
   single/clarification '')
 missing_risk_evidence=${missing_risk_evidence/$'**Risk Evidence**: self-test evidence\n'/}
 run_case "missing risk evidence" 3 "$missing_risk_evidence" || ((failures++))
+
+# Scope must fail closed: an unknown value previously fell through to
+# single-module, silently disabling the Epic Plan Review floor.
+run_case "invalid scope fails closed" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed epicc Medium Normal \
+  _workflow/plan "$(review_line _workflow/plan "subagent:$INLINE")")" || ((failures++))
+
+missing_scope=$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/clarification '')
+missing_scope=${missing_scope/$'**Scope**: single-module\n'/}
+run_case "missing scope" 3 "$missing_scope" || ((failures++))
 
 exit "$failures"

@@ -589,7 +589,7 @@ collect_refs() {
         # so refs embedded in prose or tables lose trailing junk without explicit stripping.
         # Namespace regex: PascalCase prefix + "." + name. The set of valid
         # namespaces is authoritatively defined by modeling-first and enforced
-        # semantically by prompts/upstream-review.md. The script only requires
+        # semantically by modeling-first/prompts/modeling-review.md. It only requires
         # (a) PascalCase-shaped prefix and (b) that the anchor actually exists
         # in the upstream document (Check 1). Adding a new modeling-first
         # namespace therefore does NOT require updating this script.

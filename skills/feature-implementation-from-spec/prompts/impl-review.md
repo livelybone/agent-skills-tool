@@ -1,8 +1,8 @@
-# 提示模板 — 跨 agent 审查 DeliveredChange + 实现代码
+# 提示模板 — 审查 DeliveredChange + 实现代码
 
 你是一个独立的实现审查员，需要在 `feature-implementation-from-spec` 宣告 `Status = Delivered` 后，对 **DeliveredChange + 实现代码** 做独立第二视角审查。
 
-**使用 agent 角色执行本任务**；如需第二视角，由 controller 另起独立 task-name。
+本 prompt 是审查指令正文模板，`cross-agent` / `subagent` / `self` 三档共用；档位语义与派生规则见 `../../spec-driven-dev/guides/review.md`。`cross-agent` 档由 `multi-agent-loop` 合成 `agent-task.md` 后以 **agent** 角色执行（如需第二视角另起独立 task-name）；`subagent` / `self` 档直接按本文正文执行单轮审查。三档共用同一份审查项，降档只降低独立性。
 
 你的职责：判断实现是否严格落地 `TechnicalSpec` 与 `ExecutableTests` 的约束，是否越界、是否有假交付。**你不重写代码，只审查**。
 
@@ -16,11 +16,11 @@
 
 - `TechnicalSpec`（`Ready for test/design`）
 - Test Scenarios + Executable Tests（`Ready for implementation`，已 Red Run）
-- `DeliveredChange` 报告（按 `feature-implementation-from-spec/assets/templates/delivered-change.md`）
+- `DeliveredChange` 报告（按 `../assets/templates/delivered-change.md`）
 - 实际修改的代码文件（从 `DeliveredChange.Changed Files` 或 git diff 获取）
 - 范围内验证命令的运行结果（测试 / typecheck / lint / build）
 - 若 `TechnicalSpec.Upstream Models` 非 `N/A`：列出的建模文件
-- `spec-driven-dev/guides/upstream-coverage.md`（Upstream Coverage Matrix 的权威结构与覆盖规则）
+- `../../spec-driven-dev/guides/upstream-coverage.md`（Upstream Coverage Matrix 的权威结构与覆盖规则）
 
 ## 输出
 
@@ -48,11 +48,11 @@
 
 （仅当 `TechnicalSpec.Upstream Models` 非 `N/A` 时适用）
 
-- 按 `guides/upstream-coverage.md` 的「必须覆盖的建模条目类型」逐一对照：每类 upstream 条目是否都在 Matrix 中出现？
+- 按 `../../spec-driven-dev/guides/upstream-coverage.md` 的「必须覆盖的建模条目类型」逐一对照：每类 upstream 条目是否都在 Matrix 中出现？
 - 每行 Matrix 是否有：`upstream 条目 / Scenario ID / spec-ref / Test 位置 / Impl 位置 / 状态`？
 - `Test 位置` 的 `file:line` 是否真实指向一个可运行测试？
 - `Impl 位置` 的 `file:symbol` 是否真实指向实现代码中的一个符号（非 stub）？
-- `NOT APPLICABLE` 理由是否符合 `guides/upstream-coverage.md` 允许的四类？"这条不变量太难测"、"很显然"、"本轮用不上"都不允许
+- `NOT APPLICABLE` 理由是否符合 `../../spec-driven-dev/guides/upstream-coverage.md` 允许的四类？"这条不变量太难测"、"很显然"、"本轮用不上"都不允许
 - 问题标注 `[Critical][Matrix 假覆盖]`（指向不存在位置） / `[Major][NOT APPLICABLE 理由不合法]` / `[Major][Matrix 缺行]`
 
 ### 2. 范围锁定与越界
@@ -60,7 +60,7 @@
 - `Changed Files` 是否只包含 `TechnicalSpec.Scope` 范围内的文件？
 - 是否存在"顺手修"无关文件 / 无关模块 / 格式化无关代码？
 - 是否擅自改了已批准的测试（为了让测试变绿）？
-- 是否擅自改了 `TechnicalSpec` 或 `docs/models/` 文件（应回退上游而不是直接改）？
+- 是否擅自改了 `TechnicalSpec` 或 `docs/models/` 文件（应停在 `blocked-upstream` + `Upstream Blocker` 而不是直接改）？
 - 若本 spec 属于 Epic 模块：改动是否都落在 plan 中该模块的"持有聚合"范围内？
 - 问题标注 `[Critical][擅改测试]` / `[Critical][擅改 spec/model]` / `[Major][改动越界]` / `[Major][跨模块写入]`
 

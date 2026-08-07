@@ -13,14 +13,17 @@ Decision Log 记录每个内容、审查和编排阶段的流程决策。Standar
 - Risk：<Normal | High + evidence>
 - 当前阶段：<checkpoint key，如 payment/tech-spec / _workflow/plan>
 - 阶段类型：content | review | orchestration
-- Review stage key：<modeling-review / exemption-review / plan-review / spec-review / test-review / impl-review / N/A>
-- 调用 worker / runner：<skill、runner 名、skipped 或 N/A>
+- Review stage key：<exemption-review / plan-review / N/A>（编排层自有审查；内容阶段的
+  worker 内部审查写 N/A，档位记在下一字段）
+- Review Executor：<cross-agent / subagent / self / N/A>
+- Review 降档：<none / <原始档位> → <实际档位> + 原因>
+- 调用 worker / runner：<skill、runner 名或 N/A>
 - Handoff：<path 或 N/A>
 - StageResult：<path 或 N/A>
-- Review 轮次：<r1 / r2 / r3 或 N/A>
+- Review 轮次：<r1 / r2 / r3 或 N/A；仅 cross-agent 档有多轮>
 - Reuse：<reused + evidence / stale + reason / not-found / N/A>
 - 输入摘要：<关键输入>
-- 结果：<完成 / skipped / 回退 / blocked / escalated>
+- 结果：<完成 / 回退 / blocked / blocked-upstream:<target-stage> / escalated>
 - 关键 findings（Review 阶段）：<controller 裁决后的真 Critical/Major 条目摘要，或 N/A>
 - Context Summary 新增：<本阶段并入 WorkflowCheckpoint.Context Summary 的关键信息；若无新增，写 无>
 - 原因：<为什么>

@@ -1,58 +1,249 @@
-# Review Stage Execution Guide
+# Review Execution Guide
 
-本文件只补充 `SKILL.md` 中「审查契约」的执行细节，不定义新的 workflow mode 或 workflow 顺序，也不决定某个 Review 是否必须执行。
+本文件是**审查执行档位（Review Executor）的唯一真源**。`spec-driven-dev` 与四个内容
+worker skill（`modeling-first`、`tech-spec-writing`、`test-design-and-implementation`、
+`feature-implementation-from-spec`）都引用本文件，不各自重定义档位语义。
 
-是否执行由流程本体决定：
+本文件不定义 workflow mode，也不定义阶段顺序。
 
-- Assurance = Strict：全部执行。
-- Assurance = Adaptive：按 `guides/complexity.md` 与 `guides/risk.md` 判断。
-- High Risk：Test Review 与 Implementation Review 强制执行。
-- Modeling Exemption Review 与 Plan Review 始终强制。
+## 职责划分
 
-Interaction = Auto / Standard 不改变审查强度。`Review Runner Policy = manual-only` 时不得
-启动跨 agent runner，遇到强制 Review 必须阻塞或升级。
+内容产物的审查**归产出该产物的 worker skill 所有**。orchestrator 不再为 tech-spec /
+test / implementation / modeling 启动独立 Review stage。
 
-## 统一执行协议
+| 审查 | 归属 | 被审查产物 |
+|------|------|-----------|
+| 建模审查 | `modeling-first` | `docs/models/<scenario>/<name>.md` |
+| Spec 审查 | `tech-spec-writing` | `TechnicalSpec` |
+| 场景审查 / 测试代码审查 | `test-design-and-implementation` | 测试场景 / 可执行测试 + Red Run |
+| 实现审查 | `feature-implementation-from-spec` | `DeliveredChange` + 实现代码 |
+| **建模豁免审查** | `spec-driven-dev` | `WorkflowCheckpoint.modeling_exemption` |
+| **Epic Plan 审查** | `spec-driven-dev` | `plan.md` |
 
-Review stage 通过 `multi-agent-loop` 启动独立 runner。执行机制、裁决、继续/终止、最大轮数、升级边界等 loop 协议由 `multi-agent-loop` skill 唯一定义，本文件不复述。
+orchestrator 只保留最后两项——它们审查的是**编排层自己的产物**，不属于任何 worker：
+走豁免时根本不会调用 `modeling-first`；`plan.md` 由 orchestrator 产出。
 
-特别是“本轮是否进入下一轮”完全由 `multi-agent-loop` 的 controller judgment 与收敛
-条件决定；`spec-driven-dev` 不添加默认轮数，也不复制 Major 触发规则。
+## Review Executor 三档
 
-所有 review prompt 共享同一条审查纪律（各 prompt 的「审查纪律」节）：审查基准仅限该 prompt「输入」节列出的材料，审查员不得发散或扩展需求。controller judgment 对无法锚定到输入材料的发现一律按 `[Info]` 处理——不得据此触发 worker 修复或上游回退；review 触发的修复也不得超出被审查产物原有的 Scope / 需求 baseline。
+| 档位 | 机制 | 成本 | 独立性 |
+|------|------|------|--------|
+| `cross-agent` | 通过 `multi-agent-loop` 启动独立 runner 子进程 | 高（冷启动 + 多轮） | 最强：全新上下文，不被撰写过程锚定 |
+| `subagent` | 宿主平台派生独立 subagent 执行同一份审查 prompt | 中 | 较强：独立上下文窗口，共享宿主会话 |
+| `self` | 产出方在同一上下文内按审查 prompt 逐条自查 | 近零 | 最弱：受撰写过程锚定，只能挡机械性缺漏 |
 
-Review stage 不创建 `StageResult`。Controller 必须把 Review Result 登记到被审查内容阶段的 checkpoint key 上，例如 `payment/tech-spec` 的 Spec Review 写回 `WorkflowCheckpoint.Review Results` 的 `payment/tech-spec`。
+三档使用**同一份审查 prompt**，只有执行器不同。降档降低的是独立性，不是审查项。
+
+`skipped` 不再是合法值。任何内容阶段都必须有 review 记录；最低档是 `self`。
+
+## 档位派生规则
+
+orchestrator 在写 `StageHandoff` 时派生档位，并写入 `Review Executor` 字段。派生输入是
+`Assurance`、`Complexity`、`Risk Level` 与 `Review Runner Policy`——即现有的判定维度，
+只是输出从「执行 / 跳过」改成「三档之一」。
+
+按顺序求值，命中即停（唯一例外见规则 1b 行内说明）：
+
+| # | 条件 | Review Executor |
+|---|------|-----------------|
+| 1 | Epic Plan 审查 | `cross-agent`（恒定强制） |
+| 1b | 建模豁免审查 | `subagent` 起（详见下节，不适用 Complexity 降档）。**例外：规则 2 仍然覆盖它**——`Assurance = Strict` 时提升为 `cross-agent`，本条不构成"命中即停" |
+| 2 | `Assurance = Strict` | `cross-agent`（**不可降档**） |
+| 3 | `Risk Level = High` 且阶段 ∈ {`test-design-and-implementation`, `feature-implementation`} | `cross-agent` |
+| 4 | `Complexity ∈ {Medium, Complex}` | `cross-agent` |
+| 5 | `Complexity = Simple` | `subagent` |
+| 6 | `Complexity = Trivial` | `self` |
+
+再叠加授权约束：
+
+- `Review Runner Policy = manual-only` 时不得使用 `cross-agent`。
+  - 命中规则 3–4 的阶段：降为 `subagent`。
+  - 命中规则 1（Epic Plan 审查）或规则 2（`Assurance = Strict`）：**不得降档**，必须停为
+    `blocked:missing-cross-agent-authorization` 或升级给用户。
+- `Worker Execution Policy = controller-only` 时不得使用 `subagent`；该档降为 `self`。
+- **宿主平台没有可用 subagent 时，Controller 必须把 `Worker Execution Policy` 写成
+  `controller-only`**，再按上一条降档。不存在「policy 写 `subagent-allowed`、实际用 `self`」
+  的第三条路径——机械校验只能看到 checkpoint 上的 policy 字段，看不到平台事实；留一条
+  无记录的降档等于给任意降档开后门，脚本会直接拒绝这种组合。降级理由仍写进
+  `StageResult.Review Downgrade Reason`。
+
+**两条不可降档规则的理由**：`Assurance = Strict` 是用户显式索要最高保障强度，缺少授权时
+静默降到 `subagent` 会交付一个名义上 Strict、实际上不是的 workflow——这比阻塞更糟。Epic
+Plan 是整个编排的骨架，错误会传播到每个模块。两者遇到授权缺失都必须停下让用户裁决：
+要么补授权，要么显式改用 Adaptive。
+
+降档必须在 `StageResult.Review Downgrade Reason` 留痕，写明原始派生档位与实际档位。
+
+### 建模豁免审查的档位特例
+
+建模豁免审查**不按 Complexity 降档**，底线是 `subagent`；只有 subagent 本身不可用时才准
+降到 `self`，且必须留全量清单。
+
+理由：这是全流程唯一一处**审查者激励与发现问题直接对立**的审查。其它审查回答「我产出
+的东西好不好」；这一条回答「我决定**不干活**是对的吗」——判定豁免成立可以省掉整个建模
+阶段，而做判定和做审查的是同一个上下文。`subagent` 提供的「未被『我想跳过建模』这个推理
+锚定的新上下文」正是本审查唯一需要的独立性，成本比 `cross-agent` 低一个量级。
+
+同时它也不需要 `cross-agent`：输入极小（`clause` / `clause_source` / `rationale` /
+`evidence` 四个字段 + 变更文件清单），任务是对照 `modeling-first` 跳过清单和
+`references/anchors.md` 命名空间做**机械比对**，歧义低。豁免恰恰在改动最轻时才使用，
+为它启动 `multi-agent-loop` 冷启动 + 多轮循环成本严重失配。
+
+| 条件 | Review Executor |
+|------|-----------------|
+| `Assurance = Strict` | `cross-agent`（沿用规则 2，不可降档） |
+| 其余 | `subagent` |
+| subagent 不可用 | `self`，且**必须把逐条清单裁决原文写入 Decision Log**（不得写摘要），并记 `Review Downgrade Reason` |
+
+「subagent 不可用」在 checkpoint 上只有一种表示：`Worker Execution Policy = controller-only`。
+宿主平台没有可用 subagent 时必须先把 policy 改写成 `controller-only`（见上节），不得在
+`subagent-allowed` 下直接落 `self`。此时走 `self` + 全量清单留痕。
+
+Risk 从 Normal 升为 High 时，已完成的 test / impl 阶段若实际档位低于 `cross-agent`，
+该阶段的审查记录失效，必须重审；内容产物是否仍可复用按 `guides/reuse.md` 单独判断。
+
+## worker 独立调用时
+
+worker skill 不经 orchestrator 被直接调用时，`StageHandoff` 不存在，因此没有
+`Review Executor` 字段。此时由 worker 自行判断：
+
+1. 优先按当前会话已获得的授权选最高可用档位。
+2. 无法判断 Complexity / Risk 时按 `cross-agent` 处理（不确定时选更强独立性）。
+3. 宿主平台不支持时按上一节的降档规则退到 `self`，并在产物中写明。
+
+## worker 侧执行契约
+
+worker 收到 `Review Executor` 后：
+
+1. 按本 skill 自己的 `prompts/*-review.md` 组织审查指令，不改写审查项。
+2. `cross-agent` 档按 `multi-agent-loop` 协议执行；轮次、收敛、裁决、升级边界完全由
+   `multi-agent-loop` 定义，本文件不复述，也不添加默认轮数。
+3. `subagent` / `self` 档只跑单轮，逐条裁决后修复，修复完成即收敛。
+4. 审查纪律对三档一致：审查基准仅限该 prompt「输入」节列出的材料；无法锚定到输入材料
+   的发现一律按 `[Info]` 处理，不得据此触发修复或上游回退；修复不得超出被审查产物原有
+   的 Scope / 需求 baseline。
+5. 把审查结果写进 `StageResult` 的审查字段（见下节）。
+
+## StageResult 审查字段（机械门禁的证据源）
+
+orchestrator 不再亲自执行内容阶段审查，因此**唯一的审查证据来自 worker 自报**。
+`StageResult` 必须包含：
+
+```markdown
+**Review Executor**: `<cross-agent | subagent | self>`
+**Review Executor Derived**: `<orchestrator 派发的原始档位，或 self-derived>`
+**Review Downgrade Reason**: `<none | 具体降级原因>`
+**Review Result**: `<路径；cross-agent 写 .agent-loop/<task>/r<N>/agent-judgment.md，
+subagent / self 写本 StageResult 自身路径 + `#审查记录`。一个阶段内有多次审查时（如
+test-design-and-implementation 的场景审查 + 测试代码审查），多条路径用逗号连接且不含
+空格——校验脚本按 `[^[:space:]]+` 匹配>`
+```
+
+orchestrator 读到 `StageResult` 后，把审查档位与路径抄进
+`WorkflowCheckpoint.Review Results`，格式：
+
+```
+- `<checkpoint-key>`: <executor>:<review-result-path>
+```
+
+`$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh` 校验这个字段。
+
+**可验证性声明（显式决策，不是疏漏）**：审查是否真的发生，从「orchestrator 亲自执行」
+降级为「信任 worker 自报」。
+
+脚本能拒绝的，仅限从 checkpoint 可判定的非法组合：
+
+- 值格式不合法，或 executor 不是三档之一
+- 同一 key 有重复条目，或 Stage Results 有 key 而 Review Results 缺条目
+- 实际档位低于该阶段派生的最低档位（含 Complexity 下限、High Risk 抬升、Strict 抬升、
+  豁免 `subagent` 下限、Epic Plan `cross-agent` 下限）
+- `Review Runner Policy = manual-only` 却记了 `cross-agent`
+- `Worker Execution Policy = controller-only` 却记了 `subagent`
+
+脚本**不能**做的：打开 `StageResult` 校验四个审查字段是否齐全；判断
+`Review Downgrade Reason` 是否属实；判断审查是否真的执行过而非 worker 伪报；校验
+`self` 档要求的 Decision Log 全量清单是否真的写了。这些只能靠 orchestrator 在转录时人工
+确认。接受这个下限是本设计的代价。
+
+## 上游回退（`blocked-upstream`）
+
+worker 内部审查发现的问题**不一定属于本阶段**。worker 无权跨 stage 回退——它不持有
+checkpoint 状态，也不知道上游阶段的复用签名。分流规则：
+
+| 发现指向 | worker 动作 |
+|----------|------------|
+| 本阶段产物 | 自行修复，循环收敛，`Status = done` |
+| 上游产物 | 停止推进，`Status = blocked-upstream` |
+
+`Status = blocked-upstream` 时必须同时写：
+
+```markdown
+**Upstream Blocker**: `<target-stage> + <reason>`
+```
+
+`<target-stage>` 取 Stage Registry 中的 stage key。orchestrator 读到后按下表回退，
+不在当前阶段就地修复：
+
+| 发起阶段 | 合法回退目标 |
+|----------|-------------|
+| `modeling` | `clarification` |
+| `tech-spec` | `modeling` / `plan`（Epic）/ `clarification` |
+| `test-design-and-implementation` | `tech-spec` / `modeling` |
+| `feature-implementation` | `test-design-and-implementation` / `tech-spec` / `modeling` |
+
+回退后，被回退阶段及其下游的 `StageResult` 与 `Review Results` 全部失效，按
+`guides/reuse.md` 重新计算输入签名。
+
+## orchestrator 自有审查的执行
+
+建模豁免审查与 Epic Plan 审查由 orchestrator 自己执行——它们审查的是编排层产物，没有
+对应 worker 可以承接。
+
+| 阶段 key | 审查 prompt | 被审查产物 | 默认 Executor | 失败回退到 |
+|----------|------------|-----------|--------------|-----------|
+| `exemption-review` | `prompts/exemption-review.md` | `WorkflowCheckpoint.modeling_exemption` | `subagent`（Strict 时 `cross-agent`） | 步骤 3（改走 `modeling-first` 实际建模） |
+| `plan-review` | `prompts/plan-review.md` | `plan.md` | `cross-agent`（恒定） | 步骤 5（Plan） |
+
+**编排层自有审查的 StageResult 要求**：`check-review-results.sh` 以
+`WorkflowCheckpoint.Stage Results` 的 key 为唯一遍历源——**没有 Stage Results 条目的阶段，
+它的档位下限完全不会被校验**。因此两项编排层审查都必须由 Controller inline 产出对应
+`StageResult` 并登记：
+
+- 走豁免时 `modeling-first` 不被调用，Controller 仍必须产出 `<module>/modeling` 的
+  `StageResult`。缺它则豁免审查的 `subagent` 下限失效——而豁免审查恰恰是唯一没有下游能
+  兜底的一条。
+- Epic Plan 由 Controller 产出，必须登记 `_workflow/plan` 的 `StageResult`（见
+  `workflows/epic.md` 步骤 5）。缺它则 Plan Review 的 `cross-agent` 下限失效。
+
+走 `cross-agent` 档时按 `multi-agent-loop` 协议执行：
 
 | 字段 | 规定 |
 |------|------|
 | 角色 | **agent**（如需第二视角，另起独立 task-name） |
-| Task-name 格式 | `<stage>-<module>`；`<stage>` 取自下表 review stage key；`<module>` 非 Epic 固定为 `single`，Epic 级步骤固定为 `_workflow`，Epic 模块步骤使用 plan 模块名；轮次只记录在 `r<N>/` 子目录和 checkpoint `round` 字段中 |
-| Runner 默认优先级 | `opencode > claude > codex > crush`（任意 runner 不可用时按此顺序降级；降级与失败后的升级规则见 `multi-agent-loop`） |
-| 修复定位 | 本阶段 worker 产物问题 → 回到对应 worker 修复；上游产物问题 → 按「失败回退到」列走上游 worker，修复后重新进入当前 Review |
+| Task-name 格式 | `<review-name>-<module>`。`<review-name>` 取审查本身的名字，不是被审查阶段的 stage key：worker 内部审查用 `modeling-review` / `spec-review` / `scenario-review` / `test-review` / `impl-review`，编排层自有审查用 `exemption-review` / `plan-review`。`<module>` 非 Epic 固定为 `single`，Epic 级步骤固定为 `_workflow`，Epic 模块步骤使用 plan 模块名。例：`spec-review-payment`、`impl-review-order`、`plan-review-_workflow` |
+| Runner 默认优先级 | `opencode > claude > codex > crush` |
 
-| 阶段 key | 对应内容阶段 | 审查 prompt | 被审查产物 | 失败回退到 |
-|----------|-------------|------------|-----------|-----------|
-| `modeling-review` | 步骤 3 | `prompts/upstream-review.md` | `docs/models/<scenario>/<name>.md` | `modeling-first` |
-| `exemption-review` | 步骤 3（走豁免时替代上一条） | `prompts/exemption-review.md` | `WorkflowCheckpoint.modeling_exemption` 字段 | `modeling-first`（若豁免不成立） |
-| `plan-review` | 步骤 5 | `prompts/plan-review.md` | `plan.md` | 步骤 5（Plan） |
-| `spec-review` | 步骤 7 | `prompts/spec-review.md` | `TechnicalSpec` | `tech-spec-writing`；若发现上游问题则 `modeling-first` / Plan |
-| `test-review` | 步骤 9 | `prompts/test-review.md` | 测试场景 + 可执行测试 + Red Run 结果 | `test-design-and-implementation`；若发现 spec 语义缺口则 `tech-spec-writing` |
-| `impl-review` | 步骤 11 | `prompts/impl-review.md` | `DeliveredChange` + 实现代码 | `feature-implementation-from-spec`；若发现 spec/test 语义冲突则对应上游 worker |
+走 `subagent` / `self` 档时只跑单轮，orchestrator 逐条裁决后修复，修复完成即收敛。
+
+这两项审查产出 Review Result 后，orchestrator 直接写入 `WorkflowCheckpoint.Review Results`，
+key 分别为 `<module>/modeling` 与 `_workflow/plan`。`<module>` 按 `SKILL.md` 的通用代入规则
+取值——非 Epic 为 `single`（即 `single/modeling`），Epic 场景建模是 Epic 级步骤，因此为
+`_workflow/modeling`。
 
 ## 收敛后的 checkpoint 更新
 
-Review 收敛后、进入下一 content 阶段之前，orchestrator 必须：
+内容阶段完成（含 worker 内部审查收敛）后，进入下一内容阶段之前，orchestrator 必须：
 
-- 把本轮 `agent-output.md` / `agent-judgment.md` 落盘到 `.agent-loop/<task-name>/r<N>/`
+- 从 `StageResult` 抄取审查档位与路径，写入 `WorkflowCheckpoint.Review Results`
 - 保存本阶段修复涉及的代码/文档改动
 - 把本阶段新增的关键信息并入 `WorkflowCheckpoint.Context Summary`
-- 更新并落盘 `WorkflowCheckpoint` 的 `Current Stage` / `Last Completed Stage` / `Artifact Index` / `Stage Results` / `Review Results`
+- 更新并落盘 `Current Stage` / `Last Completed Stage` / `Artifact Index` / `Stage Results` / `Review Results`
 
 下一阶段恢复上下文的优先级：
 
 1. `WorkflowCheckpoint.Context Summary`
 2. `WorkflowCheckpoint.Stage Results` 中登记的上游 `StageResult`
 3. 上游 worker 产出的 artifact 文件
-4. 最近一轮 `agent-judgment.md`（仅在需要理解上一 Review 裁决理由时读取）
+4. `StageResult.Review Result` 指向的审查记录（仅在需要理解上一次审查裁决理由时读取）
 
-若下游阶段需要的关键信息未被 checkpoint / artifact / judgment 捕获，属于 Decision Log 质量问题：回溯到产生该信息的阶段，从文件重建上下文并补写 `Context Summary`。
+若下游阶段需要的关键信息未被 checkpoint / artifact 捕获，属于 Decision Log 质量问题：
+回溯到产生该信息的阶段，从文件重建上下文并补写 `Context Summary`。

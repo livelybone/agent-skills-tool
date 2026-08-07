@@ -2,7 +2,7 @@
 name: multi-agent-loop
 description: 通过文件协议协调 coding agent（Claude、Codex、Crush、OpenCode）在有界循环中完成 review、discussion、verification 等结构化审查任务。
 metadata:
-  version: 3.0.0
+  version: 3.1.0
 ---
 
 # 适用场景
@@ -87,7 +87,7 @@ $WORKDIR/.agent-loop/
    - 允许读取：`<task-name>/r<N>/agent-output.md`
    - **严禁以任何方式访问 `agent.log`**——包括但不限于 `cat`、`head`、`tail`、`wc`、`ls -la`、`stat` 等读取内容或元数据的操作。除非用户明确授权（如调试失败时用户主动要求查看），读取前必须向用户确认
 7. **controller 逐条裁决并写 `agent-judgment.md`**：**先写裁决，再修复，再判断是否下一轮**。这是协议强制门——`run_agent.sh` 在你启动下一轮时会扫描 `<task-name>/r*/`，任何已 `done` 的历史轮次缺少 `agent-judgment.md` 都会直接拒绝。
-   - 读完 `<task-name>/r<N>/agent-output.md` 后，写 `<task-name>/r<N>/agent-judgment.md`，每条 finding 一行，格式：
+   - 读完 `<task-name>/r<N>/agent-output.md` 后，写 `<task-name>/r<N>/agent-judgment.md`，每条 finding 一行（末尾另加一行 `propagation-check:`，见本步骤「传播自查」），格式：
      ```
      [<id>] agent:<Severity> → controller:<Severity>  reason: <一句话>
      ```
@@ -96,7 +96,7 @@ $WORKDIR/.agent-loop/
      - 真 Critical/Major 且明显正确 → 修复，**直接进入下一轮**（不等用户批准）
      - 被降为 Minor/Info → 不修、记录，直接进入下一轮
      - 明显错误或脱离上下文 → 拒绝，在 reason 里说明，直接进入下一轮
-     - 涉及产品、架构、安全、权衡 → **默认**追加到循环级的"待用户裁决"累积清单 `$WORKDIR/.agent-loop/<task-name>/pending-user-decisions.md`（单文件、跨轮累积、每行一条，格式：`[r<N>/<finding-id>] <Severity> controller:<best-effort 判断> reason: <一句话>`），**继续下一轮不停顿**；仅当属于下面「阻塞型例外」时才 inline 暂停。此文件与每轮的 `agent-judgment.md` 分离，保持后者"一条 finding 一行"的格式纯度不被破坏
+     - 涉及产品、架构、安全、权衡 → **默认**追加到循环级的"待用户裁决"累积清单 `$WORKDIR/.agent-loop/<task-name>/pending-user-decisions.md`（单文件、跨轮累积、每行一条，格式：`[r<N>/<finding-id>] <Severity> controller:<best-effort 判断> reason: <一句话>`），**继续下一轮不停顿**；仅当属于下面「阻塞型例外」时才 inline 暂停。此文件与每轮的 `agent-judgment.md` 分离，保持后者"一条 finding 一行"的格式纯度不被破坏（唯一例外是末尾那一行 `propagation-check:`）
    - **严重度膨胀对抗**：agent 后期轮次易把"理论可构造"标成 Critical。controller 的 reason 里**必须**直面两个问题：
      - 这条 finding 在真实 LLM 自然合成路径里出现的概率大致是？
      - 修复成本（代码复杂度增量、维护成本）值不值？
@@ -109,6 +109,14 @@ $WORKDIR/.agent-loop/
      - 级别重评（agent Major → controller Info，理由写清即可）
      - 文档措辞调整、命名偏好、Streisand 级别的理论攻击
      - 你只是觉得"让用户看一眼更稳"——这是过度保守，不是真实阻塞
+   - **传播自查（修复后、启动下一轮前，强制）**：凡本轮修复改变了某条**语义**——规则、契约、字段含义、状态枚举、命名约定、判定条件——controller 必须在启动下一轮前，自己找出该语义在仓库中的**全部副本**，确认都已同步。
+     - 做法：拿改动前的原措辞当搜索词（`grep` 旧表述、旧枚举值、旧字段名、旧数字），而不是拿新措辞。搜旧的才能找出漏改的；搜新的只会找到已改的
+     - 覆盖面至少包括：同一 skill 内的其它文件、引用该语义的下游 skill、模板与示例、机械校验脚本及其自测、README / 索引类文件
+     - 判据：**能否举出一个文件，它描述同一条语义但未被本轮改动？** 举得出就是漏传播，当场补齐；举不出才算通过
+     - 特别检查**脚本与文档是否仍然等价**：文档放宽了而脚本没放宽（或反之）不会有任何编译错误，只会在下一轮变成一条 Critical
+     - 结果写进本轮 `agent-judgment.md` 末尾一行：`propagation-check: <搜索词> → <同步的文件数> / <漏改并补齐的文件>`；无语义变更写 `propagation-check: none`
+     - **为什么由 controller 做而不是交给下一轮 agent**：漏传播的缺陷按定义在**没被改动的**文件里。把"上一轮改了哪些文件"喂给审查 agent 会把它的注意力锚定到改动面，反而更难发现漏网的那一份；而 controller 手上本来就有完整改动上下文，做这件事成本近零。审查 agent 的不可替代价值是**不知道你改了什么**，不要污染它
+     - 本条是 convention-level 约束，`run_agent.sh` 不提供机械 gate（controller 的修复动作发生在脚本触及不到的层面）。跳过它的代价是可观测的：漏传播会在下一轮以 Critical / Major 形式回来，把本可收敛的循环推到轮数上限
 8. **有界循环**：每一轮在执行层面独立——agent 读取同一份 `agent-task.md`，对当前仓库状态执行同一个任务，不感知上一轮的存在。但 controller 的**调度决策**依赖本轮裁决结果来判断是否继续。
    - **先裁决后终止**：即使某轮表面上已经满足终止条件，controller 也必须先逐条裁决本轮发现，并对"明显正确且局部可执行"的问题先完成修复，再根据修复后的裁决结果判断继续/暂停/终止。禁止在未完成本轮裁决与可直接修复项处理前直接终止。
    - **裁决时重新评估严重度**：agent 的严重度标注仅供参考，controller 必须对每条发现独立判断实际严重度。后期轮次 agent 倾向于严重度膨胀（将 Minor 级问题标为 Major 以维持"仍有重要发现"的表象），controller 不得盲信。
@@ -179,15 +187,17 @@ task-module 有自己的 severity 语义时，优先使用 task-module 的（比
 
 ### 文件位置与格式
 
-`$WORKDIR/.agent-loop/<task-name>/r<N>/agent-judgment.md`，纯文本，每条 finding 一行：
+`$WORKDIR/.agent-loop/<task-name>/r<N>/agent-judgment.md`，纯文本，每条 finding 一行，末尾附一行传播自查结果（见步骤 7）：
 
 ```
 [<id>] agent:<Severity> → controller:<Severity>  reason: <一句话独立判断依据>
+propagation-check: <搜索词> → <同步文件数> / <漏改并补齐的文件>
 ```
 
 - `<id>`：自拟（`F1`、`bypass-ghm` 之类），与对应 `agent-output.md` 中的 finding 对应即可
 - `<Severity>`：`Critical | Major | Minor | Info` 其中之一
 - `reason`：不允许只写"同意 agent"；必须说明独立验证了什么、或为何降/升级、或为何此路径不算"自然合成"
+- `propagation-check`：整份文件**只有一行**，固定放在末尾，不参与"一条 finding 一行"的格式。本轮修复未改变任何语义时写 `propagation-check: none`
 
 一个示例（`r1/agent-judgment.md`）：
 
@@ -195,6 +205,7 @@ task-module 有自己的 severity 语义时，优先使用 task-module 的（比
 [F1] agent:Critical → controller:Major  reason: CRLF 行尾在 Windows 编辑器常见，阻断合法用户；改一行 mapfile 后置处理即可
 [F2] agent:Critical → controller:Minor  reason: 需要 30+ 字符中文注释才能触发，合成纪律要求蒸馏、不会自然写出这么长
 [F3] agent:Critical → controller:Minor  reason: emoji 前缀伪装重述，合成契约已禁止指令块装饰化；修复成本高于收益
+propagation-check: grep "唯一不可降档" → 同步 6 文件 / 漏改并补齐 workflows/standard.md:42
 ```
 
 ### run_agent.sh 的强制门
@@ -240,6 +251,7 @@ task-module 有自己的 severity 语义时，优先使用 task-module 的（比
 - controller 必须先完成本轮裁决与可直接修复项处理，再判断是否终止；不得因"表面满足终止条件"而提前停在未裁决状态
 - setup 阶段合成 `agent-task.md` 后必须先通过 `scripts/validate_task.sh` 自检；自检通过后才能调用 `run_agent.sh`。不得绕过 validator 直接启动 runner
 - controller 每次 agent 完成后必须写 `r<N>/agent-judgment.md` 再进入修复/下一轮（格式、gate 机制、反盲同意要求详见步骤 7 与「controller 裁决与 judgment 文件」章节）
+- 修复改变了任何语义时，controller 必须在启动下一轮前完成传播自查并记录 `propagation-check:` 行（步骤 7）。漏传播是循环无法收敛的主要来源——它在下一轮以 Critical/Major 回来，消耗掉本可用于发现存量缺陷的轮次预算。**不得把传播核对推给下一轮审查 agent**：那会以「上一轮改了哪些文件」的形式锚定它的注意力，而漏传播的缺陷恰恰在未被改动的文件里
 - task-module 的「观点级别定义」应包含可观察的分级维度（如"LLM 自然合成出现频率"、"是否阻断下游"），避免只用"显著/明显/轻微/少量"这种主观形容词——主观定义会直接诱发审查 agent 的严重度膨胀。此条是 controller 合成时的自律约束，validator 不做语义检查
 
 # 验证方式
@@ -253,6 +265,7 @@ task-module 有自己的 severity 语义时，优先使用 task-module 的（比
 5. **judgment gate**：让 r1 跑完产出 `agent-output.md` + `agent-status.txt == done`，**不写** `r1/agent-judgment.md`，尝试用同 task-name 启动 r2 应被 `run_agent.sh` 拒绝（错误信息列出缺失的 `r1/agent-judgment.md` 路径）；写入后重试应通过。`--skip-judgment-check` 能绕过（仅用于历史清理/测试）
 6. **round-cap gate**：尝试传 `<round-number>` = 4 启动，应被 `run_agent.sh` 拒绝；加 `--allow-round-overflow` 能绕过（仅用于调试）
 7. **覆盖拦截**：同一 `r<N>/` 下已有产物时再次启动同轮应被拒绝（避免静默覆盖）
+8. **传播自查**：跑完一轮"有真 Major → 修复"的循环后，确认 `r<N>/agent-judgment.md` 末行存在 `propagation-check:` 行：本轮有语义变更时该行须写出搜索的**旧措辞**与同步文件数；本轮修复不含语义变更时该行为 `propagation-check: none`。此项是 convention-level 的人工核对——`run_agent.sh` 的 judgment gate 只判文件非空，不解析内容（见步骤 7 的诚实声明）
 
 # 已知平台问题
 

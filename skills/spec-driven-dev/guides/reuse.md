@@ -37,15 +37,34 @@
 
 ## Review 复用
 
-内容复用与 Review 复用分开判断：
+内容复用与 Review 复用分开判断。判据是**档位是否仍然够用**，不再是「执行过还是跳过」——
+`skipped` 已不是合法值（见 `guides/review.md`）。
 
-- artifact 内容和 review prompt 未变化，原 Review 为 `executed`：可复用原 judgment。
-- 原 Review 为 `skipped`：只有当前 Assurance、Complexity 与 Risk 仍允许跳过时才能复用。
-- Assurance 变为 Strict，或 Risk 变为 High 且旧 Test / Implementation Review 被跳过：
-  内容可继续评估复用，但必须补做对应 Review。
-- artifact 内容变化：原 Review 一律 stale。
+复用规则，按顺序求值：
 
-Review 轮次仍完全由 `multi-agent-loop` 控制；本 guide 不增加轮次规则。
+- artifact 内容变化：原审查一律 stale，必须重审。
+- review prompt 变化：原审查一律 stale。
+- 内容与 prompt 均未变化：按当前条件重新派生本阶段应有档位 `required`，与
+  `WorkflowCheckpoint.Review Results` 中记录的原档位 `recorded` 比较：
+  - `recorded` 独立性 ≥ `required` → 可复用原审查记录，保持原
+    `<executor>:<path>` 条目不变。
+  - `recorded` 独立性 < `required` → stale，必须以 `required` 档重审。
+
+档位独立性排序：`cross-agent` > `subagent` > `self`。
+
+因此下列条件变化会使已有审查记录失效（内容仍可能独立复用）：
+
+- Assurance 变为 Strict：所有低于 `cross-agent` 的记录失效。
+- Risk 变为 High：test / implementation 阶段低于 `cross-agent` 的记录失效。
+- Complexity 上调（如 Simple → Medium）：低于新档位的记录失效。
+
+反向变化（档位要求下降）不触发重审——已有的更高档位记录天然满足更低要求。
+
+原记录因缺少授权而合法降档（`Review Downgrade Reason` 非 `none`）时，若本次授权已补齐，
+按上述比较照常处理：降档记录的 `recorded` 就是它实际使用的档位，不因「当初有理由」而
+豁免。
+
+`cross-agent` 档的轮次仍完全由 `multi-agent-loop` 控制；本 guide 不增加轮次规则。
 
 ## 失效传播
 

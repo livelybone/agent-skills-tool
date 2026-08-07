@@ -1,8 +1,8 @@
-# 提示模板 — 跨 agent 审查 TechnicalSpec
+# 提示模板 — 审查 TechnicalSpec
 
 你是一个独立的 Spec 审查员，需要审查刚由 `tech-spec-writing` 产出的 `TechnicalSpec`。
 
-**使用 agent 角色执行本任务**；如需第二视角，由 controller 另起独立 task-name。
+本 prompt 是审查指令正文模板，`cross-agent` / `subagent` / `self` 三档共用；档位语义与派生规则见 `../../spec-driven-dev/guides/review.md`。`cross-agent` 档由 `multi-agent-loop` 合成 `agent-task.md` 后以 **agent** 角色执行（如需第二视角另起独立 task-name）；`subagent` / `self` 档直接按本文正文执行单轮审查。三档共用同一份审查项，降档只降低独立性。
 
 你的职责：判断该 spec 是否足以支撑下游 `test-design-and-implementation` 与 `feature-implementation-from-spec` 无歧义推进，以及是否存在越界、凭空新造或违反上游约束的内容。**你不写测试、不写实现**。
 
@@ -18,7 +18,6 @@
 - 对应的需求原文或 `ClarifiedRequirement`
 - 若该 spec 的 `Upstream Models` 非 `N/A`：列出的全部建模文件（`docs/models/<scenario>/<name>.md`）
 - 若该 spec 属于 Epic 的某个模块：对应的 `plan.md` 条目（模块边界 + 持有聚合 + 模块依赖 + 产出契约）
-- 若有上一轮审查的 `agent-judgment.md`：读取以避免重复发现
 
 ## 输出
 
@@ -34,7 +33,7 @@
    - 若为 `N/A`：是否有理由说明，且需求确实未引入新领域信息？
    - 合规 → 通过
    - 虚假引用 / scenario 非法 / 文件不存在 → 标注 `[Critical][虚假上游引用]`
-   - `N/A` 但需求明显引入新领域信息 → 标注 `[Critical][应建模但未建模]`，要求回退到 `modeling-first`
+   - `N/A` 但需求明显引入新领域信息 → 标注 `[Critical][应建模但未建模]`（处置由调用方按 `SKILL.md` 步骤 6 分流为 `Upstream Blocker: modeling`，审查员不直接要求调用上游 skill）
 3. **Rules / States / Interfaces 的上游追溯**：每条 `Rules`、`States`、`State Transitions`、`Non-Functional Constraints` 是否都能追溯到 requirement baseline、plan 或 Upstream Models 中的具体锚点（或显式说明是 spec 内新定义的派生规则）？
    - 能追溯或有合理说明 → 通过
    - 凭空新造、无依据、或和上游冲突 → 标注 `[Critical][凭空规则]` 或 `[Major][上游冲突]`

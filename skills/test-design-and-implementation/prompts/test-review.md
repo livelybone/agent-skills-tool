@@ -1,6 +1,6 @@
-# 提示模板 — 跨 agent 审查测试代码
+# 提示模板 — 审查测试代码
 
-本文件仅作为 `multi-agent-loop` 的审查指令正文模板复用，不是可直接传给 `run_agent.sh` 的协议 prompt 文件。
+本文件是审查指令正文模板，`cross-agent` / `subagent` / `self` 三档共用，不是可直接传给 `run_agent.sh` 的协议 prompt 文件。档位语义与派生规则见 `../../spec-driven-dev/guides/review.md`。`cross-agent` 档由 `multi-agent-loop` 合成 `agent-task.md` 后执行；`subagent` / `self` 档直接按本文正文执行单轮审查。三档共用同一份审查项，降档只降低独立性。
 
 使用独立 agent 审查当前测试代码，目标是检查 `Test Scenarios -> Executable Tests` 的翻译是否完整、准确，并找出追溯断链与过度测试问题。
 
@@ -8,8 +8,9 @@
 
 - 已批准的 `Test Scenarios`
 - 当前实现的测试文件
+- 源 `TechnicalSpec`（仅供「可执行级抽验」逐条核对 `Acceptance Signals` 与 `Rules` 使用；**不得据此扩展场景范围**，范围仍以已批准的 `Test Scenarios` 为准）
 - 若源 `TechnicalSpec` 的 `Upstream Models` 非 `N/A`：对应建模文件
-- 若场景的 `upstream-ref` 统一走 `N/A + <reason>`：按 `../spec-driven-dev/guides/upstream-ref.md` 中定义的 N/A 规则审查
+- 若场景的 `upstream-ref` 统一走 `N/A + <reason>`：按 `../../spec-driven-dev/guides/upstream-ref.md` 中定义的 N/A 规则审查
 
 ## 审查重点
 
@@ -27,6 +28,16 @@
 ### 2. Scenario -> Test Coverage
 
 - 每个场景是否至少有一个对应测试
+- **可执行级抽验**：对 `TechnicalSpec` 的每一条 `Acceptance Signal` 与每一条 `Rule`，沿
+  「Signal/Rule → 场景 → 测试」链走到底，确认终点是一个**真实断言**而不是断在某个没有
+  测试的场景上。链断在哪一环就指出哪一环（缺场景 → 回场景修订；缺测试 → 本阶段补）
+  - 「覆盖」= 能追溯到**某个已存在的断言**，不要求专属测试。一个 `[INTEGRATION]` 测试
+    同时覆盖多条 Signal / Rule 是正常且更优的结果
+  - 本项是**追溯性检查**，不是补测清单。不得据此要求「每条 Signal / Rule 各建一个测试」；
+    若发现 1:1 拆分产生了大量琐碎 `[UNIT]` 测试，那是 overtest，按 §4 处理
+- 若存在 `Upstream Models` 且含 `Invariant.*.cross.*`：该跨模块不变量是否由**执行者模块**
+  （能在本模块内完成校验的一方）的测试负责验证？验证责任落在被引用方而非执行者 →
+  标 `[Major][跨模块不变量归属错误]`
 - `[CRITICAL]` 场景是否被优先且完整地覆盖
 - 测试是否覆盖了场景中明确写出的行为、错误语义、权限边界、状态变化和非功能断言
 - 是否存在只覆盖了一半预期行为的测试
@@ -69,7 +80,7 @@
 
 ## 审查原则
 
-- 只对照已批准的 `Test Scenarios` 审查，不自行从 `TechnicalSpec` 扩展新范围
+- 只对照已批准的 `Test Scenarios` 审查，不自行从 `TechnicalSpec` 扩展新范围。唯一例外是 §2 的「可执行级抽验」：那里读 `TechnicalSpec` 只为**沿已有追溯链核对终点是否为真实断言**，不是为发现新的应测项——发现某条 Signal / Rule 在场景层就没有覆盖时，指出"链断在场景层"并回场景修订，不在本 prompt 里直接提新场景
 - 只看测试断言是否正确翻译场景，不审查功能实现代码
 - `[CRITICAL]` 场景优先
 - 覆盖不足与过度测试同等重要

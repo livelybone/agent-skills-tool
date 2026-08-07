@@ -9,6 +9,7 @@
 **Checkpoint Key**: `<module>/<stage-key>`
 **Execution Mode**: `<stage-worker | inline>`
 **Worker Execution Policy**: `<subagent-allowed | controller-only>`
+**Review Executor**: `<cross-agent | subagent | self>`
 **Requirement Baseline ID**: `<same stable baseline id as checkpoint>`
 **Complexity**: `<Trivial | Simple | Medium | Complex>`
 **Risk Level**: `<Normal | High>`
@@ -45,3 +46,6 @@
   继续；否则必须回到 checkpoint 记录 blocker。
 - `Input Signature` 的输入清单与计算规则见 `guides/reuse.md`；worker 必须把同一签名复制到
   StageResult。
+- `Review Executor` 由 orchestrator 按 `guides/review.md` 的派生规则计算，指明本阶段
+  worker 内部审查使用哪一档执行器。worker 不得自行提档或降档；宿主平台不支持时按
+  `guides/review.md` 的降档规则退档，并在 StageResult 写明 `Review Downgrade Reason`。

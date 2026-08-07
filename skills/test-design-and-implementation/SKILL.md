@@ -2,7 +2,7 @@
 name: test-design-and-implementation
 description: "把 TechnicalSpec 转成可执行测试：先生成人类可读场景，再实现测试代码，覆盖主流程、关键规则和危险边界，不负责功能代码开发或 CI 门禁。触发词：设计测试、实现测试、写测试、test design、test implementation。"
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   tags:
     - testing
     - scenario-design
@@ -36,8 +36,9 @@ metadata:
 1. **检查 spec 就绪度**
    - 读取 `Goal / Scope / Non-Goals / Acceptance Signals / Rules / Interfaces / States / State Transitions / Non-Functional Constraints / Blocking Questions / Open Questions`
    - 若 `Upstream Models` 非 `N/A`：一并读取列出的建模文件，把其中的不变量、派生关系、关系约束和状态机当作测试设计上游输入
-   - 若 `TechnicalSpec` 已是 `Blocked`：只允许产出 `Blocked` 场景稿，记录当前可见测试边界，然后回退到 `tech-spec-writing`
-   - 若缺少会改变测试设计的关键信息：停止并回退到 `tech-spec-writing`
+   - 若 `TechnicalSpec` 已是 `Blocked`：只允许产出 `Blocked` 场景稿，记录当前可见测试边界，然后交回 `tech-spec-writing` 阶段
+   - 若缺少会改变测试设计的关键信息：停止并交回 `tech-spec-writing` 阶段
+   - **交回的方式取决于调用语境**：编排语境下写 `StageResult.Status = blocked-upstream` + `Upstream Blocker: tech-spec + <reason>`，由编排层执行跨阶段回退，本 skill 不得自行调用 `tech-spec-writing`；独立调用时直接告知用户需先修 spec
 
 2. **生成测试场景**
     - 用 `assets/templates/test-scenarios.md` 产出人类可读场景
@@ -49,23 +50,32 @@ metadata:
      - 外部契约、权限边界、错误语义（若 spec 的 `Interfaces` 中存在）
      - 主要业务流程
      - 关键业务规则
-     - 危险边界案例
+     - 危险边界案例（**限下方定义的作用域内**，作用域外不要求）
      - 失败案例
      - 状态转换（若存在）
      - 非功能约束对应的可测试行为（若 spec 中存在）
      - `Acceptance Signals`
-   - 从 `Rules`、`States`、`State Transitions` 以及 `Upstream Models`（若存在）系统推导边界与失败案例，不要只复述 spec 已经写出的示例
-   - 危险边界默认至少检查：空值/缺失值、边界值、非法状态、权限边界，以及并发或重入风险（若相关）
+   - 从 `Rules`、`States`、`State Transitions` 以及 `Upstream Models`（若存在）系统推导边界与失败案例，不要只复述 spec 已经写出的示例；其中「边界」的推导范围同样受下方作用域限定
+   - 危险边界的检查**作用域**是：每条会产生**副作用**的 `Rule`、每个有输入约束的 `Interface`。副作用指改变持久化状态、发出外部调用或事件、更新缓存、产生资金/权限效果；纯计算、纯读取、纯格式化不算
+   - 对作用域内的每一项过一遍这 5 类——空值/缺失值、边界值、非法状态、权限边界、并发或重入（含幂等：接口可能被重试时，重复执行是否等价于执行一次）
+   - **不适用的类别写明「不适用 + 一句理由」，不产出场景**。5 类不是必须凑齐的清单：只读查询没有并发写入风险、无状态实体没有非法状态，这些直接记不适用。静默略过和硬凑场景同样不可接受
    - 若 `Upstream Models` 存在不变量、派生关系或关系约束，至少保留对应的 `[PROPERTY]`、`[UNIT]` 或行为场景来保护这些语义
    - 主场景生成后，再做一轮 expansion pass：对照 `TechnicalSpec`、已生成场景，以及仓库中已存在的相关测试/实现（若存在），补出仍未覆盖的高价值场景
    - expansion pass 只补真实高风险缺口：遗漏的边界案例、契约风险、不变量或派生关系违规、并发或幂等性问题
    - 每个新增候选都必须能说明“不测试会有什么具体业务风险”；过不了 overtest 过滤的候选不保留
 
-3. **审查测试场景（跨 agent）**
-    - 必须通过 `multi-agent-loop` 发起独立审查，使用 `prompts/scenario-review.md` 作为审查指令正文模板来审查当前场景列表
+3. **审查测试场景**
+    - 审查指令正文使用 `prompts/scenario-review.md`，被审查对象是当前场景列表
+    - 执行器档位取 `StageHandoff.Review Executor`（`cross-agent` / `subagent` / `self`）。无
+      handoff（本 skill 被独立调用）时按 `../spec-driven-dev/guides/review.md` 的「worker
+      独立调用时」自行判断。本步骤与步骤 7 使用**同一档位**
+    - 三档共用同一份审查 prompt，降档只降低独立性，不减少审查项。`cross-agent` 档按
+      `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义；`subagent` / `self` 档
+      只跑单轮，逐条裁决后修复即收敛
     - 审查范围同时覆盖主场景和 expansion pass 补出的场景
     - 必查项：主流程、失败路径、危险边界是否遗漏；`[CRITICAL]` 标记是否合理；`CONTRACT / INTEGRATION / PROPERTY / UNIT` 类型是否合理；每个场景的 `upstream-ref` 是否真实且必要；是否越出 `TechnicalSpec` 或 `Upstream Models`；是否包含 overtest 场景；新增场景是否能说明不测试的具体业务风险
-    - 若发现会改变测试边界的问题：回退到 `tech-spec-writing`
+    - 若发现会改变测试边界的问题（spec 语义缺口）：停止推进，按 `blocked-upstream` 上报，
+      `Upstream Blocker` 写 `tech-spec + <reason>`；不得自行改写 spec，也不得跨阶段自行回退
     - 若只是场景质量问题：先修场景并完成 findings 裁决，再进入测试实现
 
 4. **过滤过度测试**
@@ -75,7 +85,10 @@ metadata:
       - 琐碎逻辑
       - 脆弱快照
       - 重复案例
-   - 判断标准：删掉它后是否还有真实业务风险未覆盖；若没有，就不要保留
+   - **第一步（可核对，只用来筛出候选）**：删除该场景后，是否有任何 `spec-ref` 条目或 `upstream-ref` 锚点因此失去追溯？**失去 → 立即保留，不再考虑**；没有失去 → 进入第二步，**不得据此直接删除**
+   - **第二步（决定是否删除）**：删掉它后是否还有真实业务风险未覆盖？若还有未覆盖的风险则保留
+   - 两步顺序不可颠倒。追溯判据是**必要不充分**的：`spec-ref` 以章节为单位，同一章节下可以有多个场景各自守护不同规则——「删掉不断链」只说明它不是该章节的唯一入口，不说明它守护的风险已被别人覆盖
+   - 本步骤是**净收缩**步骤，不得在此新增场景。发现缺口时回步骤 2 补场景，**补完必须重新执行步骤 3 场景审查**，再回到本步骤
 
 5. **建立 implementation stub（如需要）**
     - 被测模块文件不存在时，先创建 stub
@@ -99,11 +112,16 @@ metadata:
     - 禁止用弱断言占位，例如只断言“不抛错”、`expect(true).toBe(true)`、或只验证导出/文件存在
     - 若发现测试翻译错误，可以修测试；但不得仅为了让测试变绿而削弱断言或改写已批准场景语义
 
-7. **审查测试代码（跨 agent）**
-    - 必须通过 `multi-agent-loop` 发起独立审查，使用 `prompts/test-review.md` 作为审查指令正文模板来审查当前测试文件
+7. **审查测试代码**
+    - 审查指令正文使用 `prompts/test-review.md`，被审查对象是当前测试文件
+    - 执行器档位与步骤 3 相同，取自 `StageHandoff.Review Executor`（无 handoff 时按步骤 3 的
+      规则自行判断）；三档共用同一份 prompt、降档只降独立性、`subagent` / `self` 档单轮收敛，
+      均同步骤 3。档位派生与降档规则的真源是 `../spec-driven-dev/guides/review.md`
     - 审查目标是检查 `Test Scenarios -> Executable Tests` 的翻译是否完整、准确，并识别追溯断链、缺测、断言不完整、越界测试和 overtest
     - 必查项：每个测试的 `@scenario`、`@spec-ref`、`@upstream` 三元组是否存在且合法；是否与对应场景一致；每个场景是否都有对应测试；`[CRITICAL]` 场景的关键断言是否完整；测试是否越出场景边界；是否存在实现细节耦合或低价值冗余
-    - 若发现问题会改变场景边界：回到场景修订，并在必要时重新执行场景审查
+    - 若发现问题会改变场景边界：回到步骤 2 修订场景，并重新执行步骤 3 场景审查
+    - 若发现问题指向 spec 语义缺口：停止推进，`blocked-upstream` +
+      `Upstream Blocker: tech-spec + <reason>`
     - 若只是测试翻译质量问题：先修测试并完成 findings 裁决，再进入 Red Run
 
 8. **执行 Red Run**
@@ -115,6 +133,22 @@ metadata:
 
 9. **交棒下游**
     - 把可执行测试套件交给功能实现阶段
+    - **交接就绪度自检**（原先由编排级 Test Review 承担，现内聚到本步骤）：确认下游
+      `feature-implementation-from-spec` 无需猜测即可回答三个问题——
+      ① 本次必须实现的功能域清单是什么；② 每个功能域由哪些测试约束；③ 每个测试失败对应
+      哪个 spec 章节 / upstream 锚点
+    - 逐项排除会迫使下游猜测的遗漏：stub 的公开签名与 spec 不一致、存在无测试覆盖的功能
+      域、`upstream-ref` 写了 `N/A` 但理由站不住
+    - 任一项不成立时不得宣告完成：属于本阶段的补齐后重跑步骤 7–8，属于 spec 的按
+      `blocked-upstream` 上报
+    - 在编排语境下，把步骤 3 / 7 的实际档位、派生档位、降级原因与审查记录路径（即
+      `Review Executor` / `Review Executor Derived` / `Review Downgrade Reason` /
+      `Review Result` 四个字段）写入 `StageResult`
+      （字段定义见 `../spec-driven-dev/templates/stage-result.md`）。两次审查合并登记为
+      **一条** `StageResult` 记录（编排层按内容阶段 key 配对，本阶段只有一个 key）：
+      `Review Executor` 写两次共用的档位；`Review Result` 写两条路径，用**逗号**连接且
+      **不含空格**（编排层的 `check-review-results.sh` 按 `[^[:space:]]+` 校验，带空格会被拒），
+      例如 `.agent-loop/scenario-review-<module>/r2/agent-judgment.md,.agent-loop/test-review-<module>/r1/agent-judgment.md`
 
 ## 产物与格式
 
@@ -183,18 +217,20 @@ Golden examples：见 `references/golden-examples.md`
 - [ ] 若 `Interfaces` 中存在外部契约、权限或错误语义，至少有一个 `[CONTRACT]` 场景
 - [ ] 若 `Non-Functional Constraints` 中存在可测试行为，相应场景已覆盖
 - [ ] 若 `Upstream Models` 非 `N/A`，其中关键不变量、派生关系或关系约束已有对应场景
-- [ ] 已通过 `multi-agent-loop` 完成场景跨 agent 审查，findings 已裁决
+- [ ] 已按 `StageHandoff.Review Executor` 档位完成场景审查，findings 已裁决
 - [ ] 每个保留场景都有 `Scenario ID` 和 `spec-ref`
 - [ ] 每个保留场景都有合法的 `upstream-ref`，或显式写出 `N/A + 具体理由`
 - [ ] 每个保留场景都已落实为可执行测试，或当前产物明确处于 `Blocked` 分支
 - [ ] 每个实现的测试都带 `@scenario`、`@spec-ref`、`@upstream` 最小追溯
 - [ ] 测试文件位置和命名符合仓库现有约定，或符合 `references/repo-structure.md`
-- [ ] 已通过 `multi-agent-loop` 完成测试代码跨 agent 审查，findings 已裁决
+- [ ] 已按同一档位完成测试代码审查，findings 已裁决
+- [ ] 交接就绪度自检三问均可回答，无迫使下游猜测的遗漏
 - [ ] 不存在 `skip` / `todo` / `xit` / `xtest`、弱断言或仅验证导出的占位测试
 - [ ] 已过滤过度测试场景
 - [ ] 测试行为而非内部实现
 - [ ] stub 中无业务逻辑、无硬编码返回值、无条件分支、无真实副作用
 - [ ] `Blocked` 时只产出场景稿，不进入测试实现或 Red Run
+- [ ] 审查发现指向 spec 语义缺口时，已停在 `blocked-upstream` 并写出 `Upstream Blocker: tech-spec + <reason>`，未自行改写 spec、未跨阶段自行回退
 - [ ] `Ready for implementation` 时已执行 Red Run，且失败原因符合预期
 
 ## 验证方式
@@ -208,7 +244,8 @@ Golden examples：见 `references/golden-examples.md`
 3. 让阅读者回答：每个高风险场景分别由哪些测试保护，这些测试的 `@scenario` / `@spec-ref` / `@upstream` 是否能串起完整追溯链？
 4. 若 `Status = Ready for implementation`，运行本次新增测试，确认它们因未实现而失败，而非因测试本身损坏而失败
 5. 若 `Status = Blocked`，确认阻塞原因已被清晰记录，且未进入测试实现或 Red Run
-6. 若 1-5 中任一回答为否，说明场景或测试仍不够清晰
+6. 若 `Status = blocked-upstream`，确认 `Upstream Blocker` 指明了目标阶段与具体理由，且本阶段没有为绕开该阻塞而改写 spec 或弱化场景
+7. 若 1-6 中任一回答为否，说明场景或测试仍不够清晰
 
 ## 不覆盖范围
 
@@ -219,13 +256,15 @@ Golden examples：见 `references/golden-examples.md`
 
 ## 覆盖声明
 
-无
+**v0.2.0**：步骤 3 / 7 的两项审查改为按 `StageHandoff.Review Executor` 档位执行（`cross-agent` / `subagent` / `self` 三档共用同一份 prompt），两次审查合并登记为一条 `StageResult`；危险边界检查引入**作用域**限定（副作用 `Rule` + 有输入约束的 `Interface`），过滤步骤改为追溯判据只筛候选、风险判断决定删除的两步法；跨阶段回退统一改为 `blocked-upstream` + `Upstream Blocker`。
 
 ## 引用资料
 
 - `assets/templates/test-scenarios.md` — 标准场景模板
-- `prompts/scenario-review.md` — 场景跨 agent 审查提示
-- `prompts/test-review.md` — 测试代码跨 agent 审查提示
+- `prompts/scenario-review.md` — 步骤 3 场景审查指令正文（三档共用）
+- `prompts/test-review.md` — 步骤 7 测试代码审查指令正文（三档共用）
+- `../spec-driven-dev/guides/review.md` — Review Executor 三档语义、派生与降档规则的唯一真源
+- `../spec-driven-dev/templates/stage-result.md` — 编排语境下审查字段与 `blocked-upstream` 的登记格式
 - `../spec-driven-dev/guides/upstream-ref.md` — `upstream-ref` 语法与落位规范
 - `references/repo-structure.md` — 测试文件位置与命名约定
 - `references/test-checklist.md` — 场景生成与测试实现清单

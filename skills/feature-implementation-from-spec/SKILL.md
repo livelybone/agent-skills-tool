@@ -2,7 +2,7 @@
 name: feature-implementation-from-spec
 description: "把批准后的 TechnicalSpec 和已实现测试落成生产级功能代码：先记录 baseline，再在不改规格语义的前提下完成实现、跑通范围内验证，并产出 DeliveredChange。触发词：实现功能、按 spec 开发、feature implementation、implement from spec。"
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   tags:
     - implementation
     - delivery
@@ -29,7 +29,7 @@ metadata:
 - 可写入实现代码的项目仓库
 - 至少一个可运行的本地验证入口（测试、typecheck、lint、build 中与本次改动相关的命令）
 
-若 `TechnicalSpec` 仍是 `Blocked`、测试不存在、或关键模型约束缺失且会改变实现边界，本 skill 必须停止并回退到上游，而不是自行猜测。
+若 `TechnicalSpec` 仍是 `Blocked`、测试不存在、或关键模型约束缺失且会改变实现边界，本 skill 必须停止并写 `blocked-upstream` + `Upstream Blocker`，而不是自行猜测或自行调用上游 skill。
 
 ## 执行步骤
 
@@ -38,10 +38,11 @@ metadata:
     - 若 `Upstream Models` 非 `N/A`：按其列出的建模文件逐一读取，把不变量、派生关系、关系约束、状态机当作实现必须守住的约束（此处是实现阶段发现模型约束的单一真源，下游任何锚点覆盖都以此为准）
     - 确认 `TechnicalSpec.Status = Ready for test/design`，且本次消费的测试产物 `Status = Ready for implementation`
     - 确认本次要消费的测试真实存在、覆盖当前 spec 主路径与每个声明的功能域，且带 `Scenario ID` 与 `@scenario` / `@spec-ref` / `@upstream` 最小追溯
-    - 若测试缺少 `Scenario ID`、`@scenario`、`@spec-ref` 或 `@upstream`，停止实现并回退到 `test-design-and-implementation`
-   - 若某个 spec 功能域没有对应的可执行测试，停止实现并回退到 `test-design-and-implementation`
-   - 若仍存在 `Blocking Questions`，或存在会改变实现语义的 spec 歧义：停止实现并回退到 `tech-spec-writing`
-   - 若 spec、测试与模型之间存在矛盾：停止实现，回退到上游修订
+    - 以下四种情况一律**停止实现**并写 `Status: blocked-upstream` + `Upstream Blocker: <target-stage> + <reason>`；跨阶段回退由编排层执行，**不得自行调用上游 skill**（独立调用时直接告知用户）：
+      - 测试缺少 `Scenario ID`、`@scenario`、`@spec-ref` 或 `@upstream` → `test-design-and-implementation`
+      - 某个 spec 功能域没有对应的可执行测试 → `test-design-and-implementation`
+      - 仍存在 `Blocking Questions`，或存在会改变实现语义的 spec 歧义 → `tech-spec`
+      - spec、测试与模型之间存在矛盾 → 按矛盾根源选 `modeling` / `tech-spec` / `test-design-and-implementation`
    - 使用 `references/implementation-checklist.md` 的「实现前」一节做快速自检，确认以上每项均已落地
 
 2. **记录 Baseline Test Run**
@@ -49,7 +50,7 @@ metadata:
    - 记录失败项，并区分：
      - 属于当前 spec 范围的失败：这是本次必须消除的工作，不算预存在问题
      - 不属于当前 spec 范围的失败：记录为预存在问题，但不要顺手修 unrelated 问题
-   - 若当前 spec 范围内的测试在 baseline 就全部通过（上游测试阶段应为 Red Run），停止实现并回退到 `test-design-and-implementation`：要么测试并未真正覆盖 spec 能力，要么该能力已在上一轮实现。不得在无红测约束的情况下继续
+   - 若当前 spec 范围内的测试在 baseline 就全部通过（上游测试阶段应为 Red Run），停止实现并写 `blocked-upstream` + `Upstream Blocker: test-design-and-implementation + <reason>`：要么测试并未真正覆盖 spec 能力，要么该能力已在上一轮实现。不得在无红测约束的情况下继续
 
 3. **锁定实现范围**
     - 从 spec 中提取本次必须交付的功能域、服务、组件或流程
@@ -73,10 +74,29 @@ metadata:
    - 输出 `Upstream Coverage Matrix`：逐条列出相关模型锚点、独立的 `Scenario ID`（若无对应场景则显式写 `N/A`）与精确 `spec-ref`、测试位置、实现位置和状态
    - 若某条只能标记 `⚠️ NOT APPLICABLE + 理由`，理由必须具体且与 spec 边界一致
 
-7. **交棒下游**
+7. **审查交付**
+   - 审查指令正文使用 `prompts/impl-review.md`，被审查对象是 `DeliveredChange` + 实现代码
+   - 执行器档位取 `StageHandoff.Review Executor`（`cross-agent` / `subagent` / `self`）。无
+     handoff（本 skill 被独立调用）时按 `../spec-driven-dev/guides/review.md` 的「worker
+     独立调用时」自行判断
+   - 三档共用同一份审查 prompt，降档只降低独立性，不减少审查项。`cross-agent` 档按
+     `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义；`subagent` / `self` 档
+     只跑单轮，逐条裁决后修复即收敛
+   - 审查基准仅限 prompt「输入」节列出的材料；无法锚定到输入材料的发现按 `[Info]` 处理，
+     不触发修复，也不作为回退理由
+   - findings 分流：
+     - 指向本次实现 → 自行修复后重新收敛
+     - 指向测试语义 → 停止推进，`blocked-upstream` +
+       `Upstream Blocker: test-design-and-implementation + <reason>`
+     - 指向 spec 语义 → `Upstream Blocker: tech-spec + <reason>`
+     - 指向模型语义 → `Upstream Blocker: modeling + <reason>`
+   - **不得为了让审查通过而弱化测试或改写 spec 语义**
+   - 在编排语境下，把实际档位、降级原因与审查记录路径写入 `StageResult`（字段定义见
+     `../spec-driven-dev/templates/stage-result.md`）
+
+8. **交棒下游**
    - 向评审或 CI 交付 `DeliveredChange`
    - review 与 CI 的消费入口为 `DeliveredChange` 的 `Spec Completeness Matrix` / `Upstream Coverage Matrix` / `Validation` / `Blockers` 四节；这些节缺失或与实现/测试不对齐时，下游应当拒收并回退
-   - 触发独立审查（跨 agent review）的最小条件：① `Upstream Models` 非 `N/A` 且包含不变量 / 派生关系 / 跨模块关系；② `Residual Risks` 非空；③ 本次改动跨越多个功能域或触及契约/状态机。满足任一，由上层（`spec-driven-dev` 编排或 `multi-agent-loop` controller）发起独立 review——按 `multi-agent-loop` 协议，首轮审查任务由 `agent` 角色执行并产出 `agent-output.md`；仅当需要第二视角挑战该产出时再追加 `peer` 角色。上述条件都不满足时，可由 CI + 模板自检兜底
    - 若状态为 `Blocked`，明确指出阻塞原因与未完成项，不交付伪完成结果
 
 ## 产物与格式
@@ -126,14 +146,16 @@ Golden examples：见 `references/golden-examples.md`
 
 - [ ] `TechnicalSpec.Status = Ready for test/design` 且测试产物 `Status = Ready for implementation`
 - [ ] 已执行 Baseline Test Run，并区分范围内失败与无关失败
-- [ ] 当前消费的测试带 `Scenario ID` 与 `@scenario` / `@spec-ref` / `@upstream` 最小追溯；若缺失，已停止并回退上游
-- [ ] 每个 spec 功能域都有对应的可执行测试；若缺失，已停止并回退到 `test-design-and-implementation`
-- [ ] 若仍存在 `Blocking Questions` 或会改变实现语义的 spec 歧义，已停止并回退到 `tech-spec-writing`
+- [ ] 当前消费的测试带 `Scenario ID` 与 `@scenario` / `@spec-ref` / `@upstream` 最小追溯；若缺失，已停在 `blocked-upstream` + `Upstream Blocker: test-design-and-implementation + <reason>`
+- [ ] 每个 spec 功能域都有对应的可执行测试；若缺失，已停在 `blocked-upstream` + `Upstream Blocker: test-design-and-implementation + <reason>`
+- [ ] 若仍存在 `Blocking Questions` 或会改变实现语义的 spec 歧义，已停在 `blocked-upstream` + `Upstream Blocker: tech-spec + <reason>`
 - [ ] 只修改当前 spec 范围内的实现代码，未擅自改写批准测试
 - [ ] 每个 spec 功能域都有生产级实现，没有 stub 残留
 - [ ] 每个相关模型锚点都在 `Upstream Coverage Matrix` 中被覆盖，并保留精确的 `Scenario ID`（或显式 `N/A`）与 `spec-ref`；若 `NOT APPLICABLE`，也必须写明对应的 `spec-ref`
 - [ ] 本次相关验证命令（typecheck / lint / build 等）已运行且全部通过；任一失败阻止 `Delivered`
 - [ ] 若遇到 spec / test / model 语义冲突，已停止并显式阻塞，而不是自行猜测
+- [ ] 已按 `StageHandoff.Review Executor` 档位执行步骤 7 审查并逐条裁决 findings；档位低于 handoff 值时已写降级原因
+- [ ] 审查发现指向测试 / spec / 模型语义时已停在 `blocked-upstream` + `Upstream Blocker`，未弱化测试或改写 spec 换取审查通过
 
 ## 验证方式
 
@@ -145,7 +167,8 @@ Golden examples：见 `references/golden-examples.md`
 2. 让阅读者回答：每个功能域分别由哪些测试和实现位置证明？
 3. 让阅读者回答：baseline 中属于当前 spec 范围的失败是否都被消除？
 4. 若存在模型约束，让阅读者回答：哪些锚点被覆盖、哪些是 `NOT APPLICABLE`，为什么？
-5. 若 1-4 中任一回答为否，说明当前交付仍不够清晰
+5. 让阅读者回答：步骤 7 审查用了哪个档位、发现了什么、每条怎么裁决的？答不出说明审查被跳过或无记录
+6. 若 1-5 中任一回答为否，说明当前交付仍不够清晰
 
 ## 不覆盖范围
 
@@ -156,12 +179,15 @@ Golden examples：见 `references/golden-examples.md`
 
 ## 覆盖声明
 
-无
+**v0.2.0**：新增步骤 7「审查交付」，审查 prompt 由 `spec-driven-dev` 迁入本 skill 的 `prompts/impl-review.md`（原步骤 7 的"触发独立审查最小条件"随之删除）；执行器档位取 `StageHandoff.Review Executor`。跨阶段回退统一改为 `blocked-upstream` + `Upstream Blocker`，本 skill 不再自行调用上游 skill。
 
 ## 引用资料
 
 - `assets/templates/delivered-change.md` — 标准交付模板
 - `references/implementation-checklist.md` — 实现前后检查清单
 - `references/golden-examples.md` — `Delivered` / `Blocked` 示例
+- `prompts/impl-review.md` — 步骤 7 的审查指令正文（三档共用）
+- `../spec-driven-dev/guides/review.md` — Review Executor 三档语义、派生与降档规则的唯一真源
+- `../spec-driven-dev/templates/stage-result.md` — 编排语境下审查字段与 `blocked-upstream` 的登记格式
 - `../spec-driven-dev/guides/upstream-coverage.md` — `Upstream Coverage Matrix` 的权威结构与机械校验规则。本 skill 的 6 列模板是该 5 列结构的**严格超集**：把权威结构中的 `Spec 场景` 拆为 `Scenario ID` + `spec-ref` 两列以强化场景级追溯，其余列与语义一致，`check-upstream-coverage.sh` 的锚点存在性与覆盖率校验仍适用
 - `../spec-driven-dev/guides/upstream-ref.md` — `upstream-ref` / `@upstream` 的语法、锚点命名与各阶段落位方式

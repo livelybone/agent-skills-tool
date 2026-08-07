@@ -2,7 +2,7 @@
 name: tech-spec-writing
 description: "把完整需求或前置 handoff contract 翻译成可执行的 TechnicalSpec，明确业务规则、接口契约、状态变化和非目标，供测试设计与功能实现消费。触发词：写技术文档、tech spec、技术方案、spec writing、设计文档。"
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   tags:
     - spec
     - design
@@ -58,7 +58,25 @@ metadata:
    - 若规则、契约、状态变化、非目标和阻塞点都已清晰：标记 `Ready for test/design`
    - 若仍缺少会改变测试设计或实现边界的信息：标记 `Blocked`
 
-6. **交棒下游**
+6. **审查 `TechnicalSpec`**
+   - 审查指令正文使用 `prompts/spec-review.md`
+   - 执行器档位取 `StageHandoff.Review Executor`（`cross-agent` / `subagent` / `self`）。无
+     handoff（本 skill 被独立调用）时按 `../spec-driven-dev/guides/review.md` 的「worker
+     独立调用时」自行判断
+   - 三档共用同一份审查 prompt，降档只降低独立性，不减少审查项。`cross-agent` 档按
+     `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义；`subagent` / `self` 档
+     只跑单轮，逐条裁决后修复即收敛
+   - 审查基准仅限 prompt「输入」节列出的材料；无法锚定到输入材料的发现按 `[Info]` 处理，
+     不触发修复，也不作为回退理由
+   - findings 分流：
+     - 指向本 spec → 自行修复后重新收敛
+     - 指向建模缺口 → 停止推进，`blocked-upstream` + `Upstream Blocker: modeling + <reason>`
+     - 指向 Epic 模块边界 / 契约 → `Upstream Blocker: plan + <reason>`
+     - 指向需求语义冲突 → `Upstream Blocker: clarification + <reason>`
+   - 在编排语境下，把实际档位、降级原因与审查记录路径写入 `StageResult`（字段定义见
+     `../spec-driven-dev/templates/stage-result.md`）
+
+7. **交棒下游**
    - 产出 `TechnicalSpec`，供下游阶段消费
 
 ## 产物与格式
@@ -113,6 +131,8 @@ Golden examples：见 `references/golden-examples.md`
  - [ ] `Assumptions`、`Blocking Questions` 与非阻塞 `Open Questions` 明确区分
 - [ ] 产物不包含测试代码、实现代码或具体文件级实现步骤
 - [ ] 若状态为 `Ready for test/design`，下游无需再靠猜测补全主路径语义
+- [ ] 已按 `StageHandoff.Review Executor` 档位执行步骤 6 审查并逐条裁决 findings；档位低于 handoff 值时已写降级原因
+- [ ] 审查发现指向上游（建模 / plan / 需求语义）时已停在 `blocked-upstream` + `Upstream Blocker`，未自行回退到上游 skill
 
 ## 验证方式
 
@@ -125,7 +145,8 @@ Golden examples：见 `references/golden-examples.md`
 3. 让阅读者回答：什么结果算该 spec 成立？
 4. 若涉及状态变化，让阅读者回答：哪些转换合法、哪些非法？
 5. 让阅读者回答：哪些问题阻塞下游，哪些只是遗留问题？
-6. 若 1-5 中任一回答为否，说明 `TechnicalSpec` 仍不够清晰
+6. 让阅读者回答：步骤 6 审查用了哪个档位、发现了什么、每条怎么裁决的？答不出说明审查被跳过或无记录
+7. 若 1-6 中任一回答为否，说明 `TechnicalSpec` 仍不够清晰
 
 ## 反模式合集
 
@@ -160,10 +181,13 @@ Golden examples：见 `references/golden-examples.md`
 
 ## 覆盖声明
 
-无
+**v0.2.0**：新增步骤 6「审查 `TechnicalSpec`」，审查 prompt 由 `spec-driven-dev` 迁入本 skill 的 `prompts/spec-review.md`；执行器档位取 `StageHandoff.Review Executor`，编排语境下把档位与审查记录写入 `StageResult`。
 
 ## 引用资料
 
 - `assets/templates/technical-spec.md` — 标准产物模板
 - `references/spec-checklist.md` — 编写与审查清单
 - `references/golden-examples.md` — `Ready` / `Blocked` 示例产物
+- `prompts/spec-review.md` — 步骤 6 的审查指令正文（三档共用）
+- `../spec-driven-dev/guides/review.md` — Review Executor 三档语义、派生与降档规则的唯一真源
+- `../spec-driven-dev/templates/stage-result.md` — 编排语境下审查字段与 `blocked-upstream` 的登记格式

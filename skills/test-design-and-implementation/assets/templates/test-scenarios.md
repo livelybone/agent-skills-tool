@@ -34,6 +34,7 @@
 
 ## Coverage Notes
 - <哪些 Acceptance Signals / Rules / 状态转换已覆盖>
+- 危险边界逐类判定：<对作用域内每一项，写明 5 类中哪些已覆盖（指向场景 ID）、哪些「不适用 + 理由」。作用域为会产生副作用的 Rule 与有输入约束的 Interface；作用域外无需在此列出>
 
 ## Filtered Out
 - <被判定为 overtest 而删除的候选场景，可为空>
