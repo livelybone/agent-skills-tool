@@ -2,7 +2,7 @@
 name: multi-agent-loop
 description: 通过文件协议协调 coding agent（Claude、Codex、Crush、OpenCode）在有界循环中完成 review、discussion、verification 等结构化审查任务。
 metadata:
-  version: 3.1.0
+  version: 3.2.0
 ---
 
 # 适用场景
@@ -49,6 +49,25 @@ $WORKDIR/.agent-loop/
     r3/ ...
 ```
 
+## 文件所有权
+
+每个文件有唯一写入方。跨界写入是已实测发生过的故障源——controller 曾把
+`agent-status.txt` 当成"审查结论"字段写入 `approved`，导致 judgment gate 静默失效。
+
+| 文件 | 写入方 | 其他角色 |
+|---|---|---|
+| `agent-task.md` | controller（**仅 setup 阶段一次**） | 循环开始后任何人不得改 |
+| `agent-status.txt` | **runner 独占**（`run_agent.sh` 只写 `done` / `error`，预创建时为空） | controller **只读**，不得写 |
+| `agent-output.md` | agent 子进程 | controller 只读 |
+| `agent.log` | agent 子进程 | controller **严禁访问**（含 `wc` / `ls -la` / `stat`） |
+| `agent-judgment.md` | **controller 独占** | agent 看不到也不该写 |
+| `pending-user-decisions.md` | controller 独占（task-name 层，跨轮累积） | — |
+
+`agent-status.txt` 的合法值**只有三个**：空（运行中）/ `done` / `error`。这是"进程跑完没有"
+这一个轴，不承载审查结论——**审查结论写 `agent-judgment.md` 的 `loop-decision:` 行**。
+`run_agent.sh` 启动新轮时会白名单校验历史轮的 status，读到任何其他值直接拒绝启动并报出
+实际内容（见「run_agent.sh 的强制门」）。
+
 `agent-task.md` 在 task-name 层（不在任何 `r<N>/` 下），物理上只有一份——跨轮任务一致性由此保证。
 
 # 执行步骤
@@ -87,7 +106,7 @@ $WORKDIR/.agent-loop/
    - 允许读取：`<task-name>/r<N>/agent-output.md`
    - **严禁以任何方式访问 `agent.log`**——包括但不限于 `cat`、`head`、`tail`、`wc`、`ls -la`、`stat` 等读取内容或元数据的操作。除非用户明确授权（如调试失败时用户主动要求查看），读取前必须向用户确认
 7. **controller 逐条裁决并写 `agent-judgment.md`**：**先写裁决，再修复，再判断是否下一轮**。这是协议强制门——`run_agent.sh` 在你启动下一轮时会扫描 `<task-name>/r*/`，任何已 `done` 的历史轮次缺少 `agent-judgment.md` 都会直接拒绝。
-   - 读完 `<task-name>/r<N>/agent-output.md` 后，写 `<task-name>/r<N>/agent-judgment.md`，每条 finding 一行（末尾另加一行 `propagation-check:`，见本步骤「传播自查」），格式：
+   - 读完 `<task-name>/r<N>/agent-output.md` 后，写 `<task-name>/r<N>/agent-judgment.md`，每条 finding 一行，末尾另加两行尾部行——`propagation-check:`（见本步骤「传播自查」）与 `loop-decision:`（本轮继续/终止的裁决，见「controller 裁决与 judgment 文件」），格式：
      ```
      [<id>] agent:<Severity> → controller:<Severity>  reason: <一句话>
      ```
@@ -96,7 +115,7 @@ $WORKDIR/.agent-loop/
      - 真 Critical/Major 且明显正确 → 修复，**直接进入下一轮**（不等用户批准）
      - 被降为 Minor/Info → 不修、记录，直接进入下一轮
      - 明显错误或脱离上下文 → 拒绝，在 reason 里说明，直接进入下一轮
-     - 涉及产品、架构、安全、权衡 → **默认**追加到循环级的"待用户裁决"累积清单 `$WORKDIR/.agent-loop/<task-name>/pending-user-decisions.md`（单文件、跨轮累积、每行一条，格式：`[r<N>/<finding-id>] <Severity> controller:<best-effort 判断> reason: <一句话>`），**继续下一轮不停顿**；仅当属于下面「阻塞型例外」时才 inline 暂停。此文件与每轮的 `agent-judgment.md` 分离，保持后者"一条 finding 一行"的格式纯度不被破坏（唯一例外是末尾那一行 `propagation-check:`）
+     - 涉及产品、架构、安全、权衡 → **默认**追加到循环级的"待用户裁决"累积清单 `$WORKDIR/.agent-loop/<task-name>/pending-user-decisions.md`（单文件、跨轮累积、每行一条，格式：`[r<N>/<finding-id>] <Severity> controller:<best-effort 判断> reason: <一句话>`），**继续下一轮不停顿**；仅当属于下面「阻塞型例外」时才 inline 暂停。此文件与每轮的 `agent-judgment.md` 分离，保持后者"一条 finding 一行"的格式纯度不被破坏（唯二例外是末尾两行 `propagation-check:` 与 `loop-decision:`）
    - **严重度膨胀对抗**：agent 后期轮次易把"理论可构造"标成 Critical。controller 的 reason 里**必须**直面两个问题：
      - 这条 finding 在真实 LLM 自然合成路径里出现的概率大致是？
      - 修复成本（代码复杂度增量、维护成本）值不值？
@@ -114,7 +133,7 @@ $WORKDIR/.agent-loop/
      - 覆盖面至少包括：同一 skill 内的其它文件、引用该语义的下游 skill、模板与示例、机械校验脚本及其自测、README / 索引类文件
      - 判据：**能否举出一个文件，它描述同一条语义但未被本轮改动？** 举得出就是漏传播，当场补齐；举不出才算通过
      - 特别检查**脚本与文档是否仍然等价**：文档放宽了而脚本没放宽（或反之）不会有任何编译错误，只会在下一轮变成一条 Critical
-     - 结果写进本轮 `agent-judgment.md` 末尾一行：`propagation-check: <搜索词> → <同步的文件数> / <漏改并补齐的文件>`；无语义变更写 `propagation-check: none`
+     - 结果写进本轮 `agent-judgment.md` 的倒数第二行：`propagation-check: <搜索词> → <同步的文件数> / <漏改并补齐的文件>`；无语义变更写 `propagation-check: none`。最后一行是 `loop-decision:`
      - **为什么由 controller 做而不是交给下一轮 agent**：漏传播的缺陷按定义在**没被改动的**文件里。把"上一轮改了哪些文件"喂给审查 agent 会把它的注意力锚定到改动面，反而更难发现漏网的那一份；而 controller 手上本来就有完整改动上下文，做这件事成本近零。审查 agent 的不可替代价值是**不知道你改了什么**，不要污染它
      - 本条是 convention-level 约束，`run_agent.sh` 不提供机械 gate（controller 的修复动作发生在脚本触及不到的层面）。跳过它的代价是可观测的：漏传播会在下一轮以 Critical / Major 形式回来，把本可收敛的循环推到轮数上限
 8. **有界循环**：每一轮在执行层面独立——agent 读取同一份 `agent-task.md`，对当前仓库状态执行同一个任务，不感知上一轮的存在。但 controller 的**调度决策**依赖本轮裁决结果来判断是否继续。
@@ -130,7 +149,7 @@ $WORKDIR/.agent-loop/
      2. 循环中实际做的代码/文档变更清单（文件 + 一句话目的）
      3. **待用户裁决清单**：步骤 7 中累积的产品/架构/安全/权衡项，每条附 controller 的 best-effort 判断和理由，让用户批量复核。清单为空也要明说"无待裁决项"
    - **反模式**（禁止）：在循环进行中为 mechanical 修复 / 级别重评 / 理论攻击降级等向用户反复确认"是否继续"、"要不要修"、"这样改对吗"——这些问题本身就是过度保守的信号，controller 的默认状态是"推进循环、汇总到终止后一次性呈现"
-   - **关于"物理保证"的诚实声明**：本条约束（"默认不中途打断用户"）是 **convention-level**，skill 无法为此提供 script gate——controller ↔ user 的交互发生在 run_agent.sh 触及不到的上层。已有的 mechanical gates（judgment gate、round-cap gate、validator、写路径隔离）只能覆盖循环内部的文件流转。controller 的自律由三重文字约束承载（步骤 7 阻塞型例外 + 步骤 8 反模式 + 质量门槛"失职"定性），读者按字面读应当走向"默认推进"；仍违反者属于主动忽视规则，skill 无物理手段阻拦
+   - **关于"物理保证"的诚实声明**：本条约束（"默认不中途打断用户"）是 **convention-level**，skill 无法为此提供 script gate——controller ↔ user 的交互发生在 run_agent.sh 触及不到的上层。已有的 mechanical gates（status 白名单、judgment gate、round-cap gate、覆盖拦截、validator）只能覆盖循环内部的文件流转——注意「文件所有权」一节声明的写入方划分**本身不是 gate**：脚本只能在启动新轮时反查 `agent-status.txt` 是否被写脏，无法阻止越界写入发生。controller 的自律由三重文字约束承载（步骤 7 阻塞型例外 + 步骤 8 反模式 + 质量门槛"失职"定性），读者按字面读应当走向"默认推进"；仍违反者属于主动忽视规则，skill 无物理手段阻拦
 
 ## `agent-task.md` 合成契约
 
@@ -187,17 +206,19 @@ task-module 有自己的 severity 语义时，优先使用 task-module 的（比
 
 ### 文件位置与格式
 
-`$WORKDIR/.agent-loop/<task-name>/r<N>/agent-judgment.md`，纯文本，每条 finding 一行，末尾附一行传播自查结果（见步骤 7）：
+`$WORKDIR/.agent-loop/<task-name>/r<N>/agent-judgment.md`，纯文本，每条 finding 一行，末尾附两行尾部行——传播自查结果（见步骤 7）与本轮循环裁决：
 
 ```
 [<id>] agent:<Severity> → controller:<Severity>  reason: <一句话独立判断依据>
 propagation-check: <搜索词> → <同步文件数> / <漏改并补齐的文件>
+loop-decision: <continue | terminate>  reason: <一句话依据>
 ```
 
 - `<id>`：自拟（`F1`、`bypass-ghm` 之类），与对应 `agent-output.md` 中的 finding 对应即可
 - `<Severity>`：`Critical | Major | Minor | Info` 其中之一
 - `reason`：不允许只写"同意 agent"；必须说明独立验证了什么、或为何降/升级、或为何此路径不算"自然合成"
-- `propagation-check`：整份文件**只有一行**，固定放在末尾，不参与"一条 finding 一行"的格式。本轮修复未改变任何语义时写 `propagation-check: none`
+- `propagation-check`：整份文件**只有一行**，固定放在倒数第二行，不参与"一条 finding 一行"的格式。本轮修复未改变任何语义时写 `propagation-check: none`
+- `loop-decision`：同样整份文件只有一行，固定放在最后一行。`continue` = 本轮经重评后存在真 Major，修复后必须启动下一轮；`terminate` = 无真 Major 或已达 3 轮上限。**这是审查结论的唯一合法落点**——设这一行是为了让 controller 不必把结论挤进别的文件（`agent-status.txt` 被写成 `approved` 就是这么来的）。诚实声明：此行是 **convention-level**，脚本只校验 judgment 文件非空，不解析内容；它消除的是越界写入的**动机**，物理阻断由 status 白名单承担
 
 一个示例（`r1/agent-judgment.md`）：
 
@@ -206,15 +227,21 @@ propagation-check: <搜索词> → <同步文件数> / <漏改并补齐的文件
 [F2] agent:Critical → controller:Minor  reason: 需要 30+ 字符中文注释才能触发，合成纪律要求蒸馏、不会自然写出这么长
 [F3] agent:Critical → controller:Minor  reason: emoji 前缀伪装重述，合成契约已禁止指令块装饰化；修复成本高于收益
 propagation-check: grep "唯一不可降档" → 同步 6 文件 / 漏改并补齐 workflows/standard.md:42
+loop-decision: continue  reason: F1 为真 Major，已修复，需下一轮独立验证
 ```
 
 ### run_agent.sh 的强制门
 
-当你调用 `run_agent.sh` 启动**下一轮**时，脚本会扫描 `$WORKDIR/.agent-loop/<task-name>/r*/`，对每个已 `done` 但缺少 `agent-judgment.md` 的历史轮次 → **拒绝启动**，列出缺失路径。判定规则：
+当你调用 `run_agent.sh` 启动**下一轮**时，脚本会扫描 `$WORKDIR/.agent-loop/<task-name>/r*/`，跑两道门（status 白名单先于 judgment gate，因为非法 status 会让 judgment gate 失效）：
+
+**1. status 白名单**：历史轮的 `agent-status.txt` 内容 ∉ {空, `done`, `error`} → **拒绝启动**，报出文件路径与实际读到的值。这道门存在的原因是 judgment gate 用等值判断（`== "done"`）实现，遇到未知值会 fail-open——实测发生过 controller 写入 `approved` / `changes_requested` 导致整个 task 的 judgment 要求静默失效。修法是把 status 改回真实发生的 `done` / `error`，再补 judgment，而不是绕过。
+
+**2. judgment gate**：对每个已 `done` 但缺少 `agent-judgment.md` 的历史轮次 → **拒绝启动**，列出缺失路径。判定规则：
 - `r<K>/agent-status.txt == "done"` 且 `r<K>/agent-output.md` 存在 → 必须有 `r<K>/agent-judgment.md`
 - 当前轮 `r<N>/` 自身不计入检查（允许清理后同轮重试）
+- **已知边界**：本 gate 只在"启动下一轮"时触发，**末轮永远不被它检查**——终止循环那一轮缺 judgment 无人报错。这个洞在循环内部补不上——没有"下一次启动"作为触发点。**本 skill 不为末轮提供任何保证。** 若外层编排者会把 judgment 路径当作审查证据消费，应由该编排层校验路径存在且非空；即便如此那也只是**部分**兜底：外层无从判断哪一轮是末轮，路径若指向较早轮次已存在的 judgment 就检不出缺失，而且存在性校验不解析内容，写一行占位符照样通过。没有外层编排者时，本条完全是 convention-level
 
-使用 `--skip-judgment-check` 可绕过（仅用于历史目录清理、自动化测试等）。日常流程不应使用。
+使用 `--skip-judgment-check` 可绕过（仅用于历史目录清理、自动化测试等）。日常流程不应使用。**注意这个 flag 同时绕过 status 白名单和 judgment gate**——两道门共用一个旁路开关。这是有意的：清理一个 status 被写脏的历史目录本身就需要先能启动。但它意味着白名单对"刻意使用文档化 escape hatch 的 controller"不提供防御，只防无意识滑坡。
 
 ### 与继续/终止条件的关系
 
@@ -265,7 +292,8 @@ propagation-check: grep "唯一不可降档" → 同步 6 文件 / 漏改并补�
 5. **judgment gate**：让 r1 跑完产出 `agent-output.md` + `agent-status.txt == done`，**不写** `r1/agent-judgment.md`，尝试用同 task-name 启动 r2 应被 `run_agent.sh` 拒绝（错误信息列出缺失的 `r1/agent-judgment.md` 路径）；写入后重试应通过。`--skip-judgment-check` 能绕过（仅用于历史清理/测试）
 6. **round-cap gate**：尝试传 `<round-number>` = 4 启动，应被 `run_agent.sh` 拒绝；加 `--allow-round-overflow` 能绕过（仅用于调试）
 7. **覆盖拦截**：同一 `r<N>/` 下已有产物时再次启动同轮应被拒绝（避免静默覆盖）
-8. **传播自查**：跑完一轮"有真 Major → 修复"的循环后，确认 `r<N>/agent-judgment.md` 末行存在 `propagation-check:` 行：本轮有语义变更时该行须写出搜索的**旧措辞**与同步文件数；本轮修复不含语义变更时该行为 `propagation-check: none`。此项是 convention-level 的人工核对——`run_agent.sh` 的 judgment gate 只判文件非空，不解析内容（见步骤 7 的诚实声明）
+8. **传播自查**：跑完一轮"有真 Major → 修复"的循环后，确认 `r<N>/agent-judgment.md` 的倒数第二行存在 `propagation-check:`、最后一行存在 `loop-decision:`。前者在本轮有语义变更时须写出搜索的**旧措辞**与同步文件数，无语义变更时写 `propagation-check: none`；后者写 `continue` 或 `terminate` 加一句依据。两项都是 convention-level 的人工核对——`run_agent.sh` 的 judgment gate 只判文件非空，不解析内容（见步骤 7 的诚实声明）
+9. **status 白名单**：把某个已完成历史轮的 `agent-status.txt` 手工改成 `approved`（或任何非 {空, `done`, `error`} 的值），尝试启动下一轮应被 `run_agent.sh` 拒绝，错误信息须报出该文件路径**与实际读到的值**；改回 `done` 后（若该轮缺 judgment 则补上）重试应通过。这道门专门防"未知值 fail-open 绕过 judgment gate"
 
 # 已知平台问题
 

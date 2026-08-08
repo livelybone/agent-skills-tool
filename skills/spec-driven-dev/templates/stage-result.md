@@ -61,10 +61,11 @@
 审查归 worker 所有，orchestrator 不再为内容阶段启动独立 Review stage。本节四个字段是
 orchestrator 唯一的审查证据源。
 
-**机械校验的实际边界**：`check-review-results.sh` 只读 `WorkflowCheckpoint`，**不打开
-`StageResult` 文件**。它校验的是 orchestrator 转录后的
-`Review Results: <executor>:<path>` 条目——缺条目、档位非法、重复条目会被拒绝，但
-`StageResult` 本身缺字段脚本发现不了。orchestrator 必须在转录时人工确认四个字段齐全，
+**机械校验的实际边界**：`check-review-results.sh` 只读 `WorkflowCheckpoint`，**不解析
+`StageResult` 的内容**。它校验的是 orchestrator 转录后的
+`Review Results: <executor>:<path>` 条目——缺条目、档位非法、重复条目、以及**路径指向的
+文件不存在或为空**会被拒绝；但脚本不读那个文件里写了什么，也发现不了 `StageResult` 本身
+缺字段。orchestrator 必须在转录时人工确认四个字段齐全，
 缺失即停为 blocker，不得凭空补一个档位值。
 
 - `Review Executor`：本阶段实际使用的审查执行器。语义与派生规则见

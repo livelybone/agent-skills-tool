@@ -24,7 +24,7 @@ Decision Log 记录每个内容、审查和编排阶段的流程决策。Standar
 - Reuse：<reused + evidence / stale + reason / not-found / N/A>
 - 输入摘要：<关键输入>
 - 结果：<完成 / 回退 / blocked / blocked-upstream:<target-stage> / escalated>
-- 关键 findings（Review 阶段）：<controller 裁决后的真 Critical/Major 条目摘要，或 N/A>
+- 关键 findings（Review 阶段）：<orchestrator 裁决后的真 Critical/Major 条目摘要，或 N/A>
 - Context Summary 新增：<本阶段并入 WorkflowCheckpoint.Context Summary 的关键信息；若无新增，写 无>
 - 原因：<为什么>
 - 后续动作：<next stage / retry / escalation / done>

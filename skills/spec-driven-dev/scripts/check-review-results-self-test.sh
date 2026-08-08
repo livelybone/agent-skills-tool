@@ -61,6 +61,15 @@ review_line() {
 
 JUDGMENT=.agent-loop/impl-review-single/r1/agent-judgment.md
 INLINE='docs/spec.md#review'
+MISSING=.agent-loop/never-ran/r1/agent-judgment.md
+EMPTY=.agent-loop/empty-judgment/r1/agent-judgment.md
+
+# Review Result paths are now checked for existence; create the fixtures the
+# passing cases point at. MISSING is deliberately never created.
+mkdir -p "$(dirname "$JUDGMENT")" docs "$(dirname "$EMPTY")"
+printf '[F1] agent:Major → controller:Major  reason: fixture\n' > "$JUDGMENT"
+printf '# spec\n' > docs/spec.md
+: > "$EMPTY"
 
 # --- tier floor: Complexity ---------------------------------------------------
 
@@ -103,8 +112,8 @@ run_case "strict not downgradable by manual-only" 3 "$(make_checkpoint \
   standard strict subagent-allowed manual-only single-module Trivial Normal \
   single/tech-spec "$(review_line single/tech-spec "subagent:$INLINE")")" || ((failures++))
 
-run_case "strict not downgradable by controller-only" 3 "$(make_checkpoint \
-  standard strict controller-only manual-only single-module Trivial Normal \
+run_case "strict not downgradable by orchestrator-only" 3 "$(make_checkpoint \
+  standard strict orchestrator-only manual-only single-module Trivial Normal \
   single/tech-spec "$(review_line single/tech-spec "self:$INLINE")")" || ((failures++))
 
 # --- tier floor: High Risk ----------------------------------------------------
@@ -178,16 +187,16 @@ run_case "manual-only downgrades medium to subagent" 0 "$(make_checkpoint \
   standard adaptive subagent-allowed manual-only single-module Medium Normal \
   single/tech-spec "$(review_line single/tech-spec "subagent:$INLINE")")" || ((failures++))
 
-run_case "controller-only rejects subagent" 3 "$(make_checkpoint \
-  standard adaptive controller-only manual-only single-module Simple Normal \
+run_case "orchestrator-only rejects subagent" 3 "$(make_checkpoint \
+  standard adaptive orchestrator-only manual-only single-module Simple Normal \
   single/tech-spec "$(review_line single/tech-spec "subagent:$INLINE")")" || ((failures++))
 
-run_case "controller-only downgrades to self" 0 "$(make_checkpoint \
-  standard adaptive controller-only manual-only single-module Complex Normal \
+run_case "orchestrator-only downgrades to self" 0 "$(make_checkpoint \
+  standard adaptive orchestrator-only manual-only single-module Complex Normal \
   single/tech-spec "$(review_line single/tech-spec "self:$INLINE")")" || ((failures++))
 
 # Platform-level "no subagent available" has no invisible path: it must be recorded
-# as controller-only. subagent-allowed + self stays a rejection.
+# as orchestrator-only. subagent-allowed + self stays a rejection.
 run_case "subagent-allowed rejects unrecorded self downgrade" 3 "$(make_checkpoint \
   standard adaptive subagent-allowed cross-agent-allowed single-module Simple Normal \
   single/tech-spec "$(review_line single/tech-spec "self:$INLINE")")" || ((failures++))
@@ -196,8 +205,8 @@ run_case "subagent-allowed rejects unrecorded exemption self" 3 "$(as_exemption 
   standard adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
   single/modeling "$(review_line single/modeling "self:$INLINE")")")" || ((failures++))
 
-run_case "controller-only downgrades exemption to self" 0 "$(as_exemption "$(make_checkpoint \
-  standard adaptive controller-only manual-only single-module Trivial Normal \
+run_case "orchestrator-only downgrades exemption to self" 0 "$(as_exemption "$(make_checkpoint \
+  standard adaptive orchestrator-only manual-only single-module Trivial Normal \
   single/modeling "$(review_line single/modeling "self:$INLINE")")")" || ((failures++))
 
 # --- format and pairing -------------------------------------------------------
@@ -220,7 +229,7 @@ run_case "rejects missing path" 3 "$(make_checkpoint \
   single/tech-spec "$(review_line single/tech-spec 'self:')")" || ((failures++))
 
 run_case "clarification exempt" 0 "$(make_checkpoint \
-  auto adaptive controller-only manual-only single-module Simple Normal \
+  auto adaptive orchestrator-only manual-only single-module Simple Normal \
   single/clarification '')" || ((failures++))
 
 run_case "missing review" 2 "$(make_checkpoint \
@@ -237,17 +246,17 @@ run_case "duplicate review" 3 "$duplicate_content" || ((failures++))
 # --- checkpoint header validation ---------------------------------------------
 
 missing_assurance=$(make_checkpoint \
-  standard adaptive controller-only manual-only single-module Trivial Normal \
+  standard adaptive orchestrator-only manual-only single-module Trivial Normal \
   single/clarification '')
 missing_assurance=${missing_assurance/$'**Assurance Profile**: adaptive\n'/}
 run_case "missing assurance" 3 "$missing_assurance" || ((failures++))
 
 run_case "invalid risk" 3 "$(make_checkpoint \
-  standard adaptive controller-only manual-only single-module Trivial Medium \
+  standard adaptive orchestrator-only manual-only single-module Trivial Medium \
   single/clarification '')" || ((failures++))
 
 missing_risk_evidence=$(make_checkpoint \
-  standard adaptive controller-only manual-only single-module Trivial Normal \
+  standard adaptive orchestrator-only manual-only single-module Trivial Normal \
   single/clarification '')
 missing_risk_evidence=${missing_risk_evidence/$'**Risk Evidence**: self-test evidence\n'/}
 run_case "missing risk evidence" 3 "$missing_risk_evidence" || ((failures++))
@@ -263,5 +272,85 @@ missing_scope=$(make_checkpoint \
   single/clarification '')
 missing_scope=${missing_scope/$'**Scope**: single-module\n'/}
 run_case "missing scope" 3 "$missing_scope" || ((failures++))
+
+# --- Review Result evidence must actually exist -------------------------------
+# A well-formed path that points at nothing used to pass: the regex matched and
+# the file was never opened, so a stage could carry review evidence that looked
+# compliant and was not.
+
+run_case "nonexistent review path rejected" 2 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Medium Normal \
+  single/tech-spec "$(review_line single/tech-spec "cross-agent:$MISSING")")" || ((failures++))
+
+run_case "empty review file rejected" 2 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Medium Normal \
+  single/tech-spec "$(review_line single/tech-spec "cross-agent:$EMPTY")")" || ((failures++))
+
+run_case "anchor fragment stripped before stat" 0 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Simple Normal \
+  single/tech-spec "$(review_line single/tech-spec "subagent:$INLINE")")" || ((failures++))
+
+run_case "multi-path accepts when both exist" 0 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Medium Normal \
+  single/test-design "$(review_line single/test-design "cross-agent:$JUDGMENT,$JUDGMENT")")" || ((failures++))
+
+run_case "multi-path rejects when one is missing" 2 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Medium Normal \
+  single/test-design "$(review_line single/test-design "cross-agent:$JUDGMENT,$MISSING")")" || ((failures++))
+
+# Degenerate path segments must be rejected, not skipped. Skipping them was a
+# fail-open: an anchor with no path passed the whole entry.
+run_case "anchor without path rejected" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/tech-spec "$(review_line single/tech-spec 'self:#审查记录')")" || ((failures++))
+
+run_case "trailing empty segment rejected" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Medium Normal \
+  single/test-design "$(review_line single/test-design "cross-agent:$JUDGMENT,")")" || ((failures++))
+
+run_case "leading empty segment rejected" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Medium Normal \
+  single/test-design "$(review_line single/test-design "cross-agent:,$JUDGMENT")")" || ((failures++))
+
+run_case "doubled comma rejected" 3 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Medium Normal \
+  single/test-design "$(review_line single/test-design "cross-agent:$JUDGMENT,,$JUDGMENT")")" || ((failures++))
+
+mkdir -p .agent-loop/a-directory
+run_case "directory rejected as review record" 2 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Trivial Normal \
+  single/tech-spec "$(review_line single/tech-spec 'self:.agent-loop/a-directory')")" || ((failures++))
+
+# --- --repo-root ---------------------------------------------------------------
+
+run_case_repo_root() {
+  local name="$1" expected="$2" root="$3" content="$4" actual
+  printf '%s\n' "$content" > checkpoint.md
+  set +e
+  "$CHECK_SCRIPT" --checkpoint checkpoint.md --repo-root "$root" >/dev/null 2>&1
+  actual=$?
+  set -e
+  if [[ "$actual" == "$expected" ]]; then
+    echo "PASS [$name] exit=$actual"
+  else
+    echo "FAIL [$name] expected=$expected actual=$actual"
+    return 1
+  fi
+}
+
+repo_root_case=$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Medium Normal \
+  single/tech-spec "$(review_line single/tech-spec "cross-agent:$JUDGMENT")")
+
+run_case_repo_root "explicit repo-root resolves relative path" 0 "$TEST_DIR" "$repo_root_case" || ((failures++))
+run_case_repo_root "wrong repo-root rejects relative path" 2 "$TEST_DIR/docs" "$repo_root_case" || ((failures++))
+
+run_case "absolute review path accepted" 0 "$(make_checkpoint \
+  auto adaptive subagent-allowed cross-agent-allowed single-module Medium Normal \
+  single/tech-spec "$(review_line single/tech-spec "cross-agent:$TEST_DIR/$JUDGMENT")")" || ((failures++))
+
+run_case "invalid worker policy" 3 "$(make_checkpoint \
+  auto adaptive bogus-policy cross-agent-allowed single-module Trivial Normal \
+  single/tech-spec "$(review_line single/tech-spec "self:$INLINE")")" || ((failures++))
 
 exit "$failures"

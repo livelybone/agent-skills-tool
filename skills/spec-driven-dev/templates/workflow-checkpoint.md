@@ -11,9 +11,9 @@
 **Assurance Profile**: `<adaptive | strict>`
 `Assurance Profile` 与 Run Mode 正交；`--auto` 不隐含 `strict`。
 **Requirement Baseline ID**: `<stable requirement artifact/path + digest>`
-**Worker Execution Recommendation**: `<subagent-recommended | controller-only-recommended | stage-derived>`
+**Worker Execution Recommendation**: `<subagent-recommended | orchestrator-only-recommended | stage-derived>`
 `Worker Execution Recommendation` 不表示授权；Auto + Adaptive 默认 `stage-derived`。
-**Worker Execution Policy**: `<subagent-allowed | controller-only>`
+**Worker Execution Policy**: `<subagent-allowed | orchestrator-only>`
 `Worker Execution Policy` 在 Intake 阶段确认并写入；`subagent-allowed` 必须来自当前用户消息或项目级 `AGENTS.md` 对 subagent / delegation / parallel agent work 的明确授权。检查脚本会拒绝缺失或占位符。
 **Review Runner Recommendation**: `<cross-agent-recommended | manual-only-recommended | stage-derived>`
 `Review Runner Recommendation` 不表示授权；Auto + Adaptive 默认 `stage-derived`。

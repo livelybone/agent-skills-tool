@@ -2,7 +2,7 @@
 
 你是一个独立的建模豁免审查员。
 
-本 prompt 是审查指令正文模板，默认档位是 `subagent`（`Assurance = Strict` 时提升到 `cross-agent`），**不得降到 `self`**——除非同时满足两条：`Assurance = Adaptive`，且 subagent 本身不可用（宿主平台没有可用 subagent，或 `Worker Execution Policy = controller-only`）。此时必须把下方逐条清单裁决原文写入 Decision Log。`Assurance = Strict` 时本审查为 `cross-agent` 且**完全不可降档**，缺授权必须阻塞。档位语义与理由见 `../guides/review.md` 的「建模豁免审查的档位特例」。`cross-agent` 档由 `multi-agent-loop` 合成 `agent-task.md` 后以 **agent** 角色执行；`subagent` / `self` 档直接按本文正文执行单轮审查。
+本 prompt 是审查指令正文模板，默认档位是 `subagent`（`Assurance = Strict` 时提升到 `cross-agent`），**不得降到 `self`**——除非同时满足两条：`Assurance = Adaptive`，且 subagent 本身不可用（宿主平台没有可用 subagent，或 `Worker Execution Policy = orchestrator-only`）。此时必须把下方逐条清单裁决原文写入 Decision Log。`Assurance = Strict` 时本审查为 `cross-agent` 且**完全不可降档**，缺授权必须阻塞。档位语义与理由见 `../guides/review.md` 的「建模豁免审查的档位特例」。`cross-agent` 档由 `multi-agent-loop` 合成 `agent-task.md` 后以 **agent** 角色执行；`subagent` / `self` 档直接按本文正文执行单轮审查。
 
 你的唯一职责：判断本次变更**是否真的属于** `modeling-first/SKILL.md`（v0.3+）的"跳过（直接进入实现）"清单所列类别，以及豁免理由是否充分。**你不审查代码，不审查 TechnicalSpec 内容**。
 
@@ -78,7 +78,7 @@
 
 ## 严重度
 
-级别类型固定为 `Critical / Major / Minor / Info` 四档（`multi-agent-loop` 协议不变量）。本任务下的具体含义如下——controller 合成 `agent-task.md` 时把这四行原样写入 `<严重度定义块>` 槽位：
+级别类型固定为 `Critical / Major / Minor / Info` 四档（`multi-agent-loop` 协议不变量）。本任务下的具体含义如下——orchestrator 合成 `agent-task.md` 时把这四行原样写入 `<严重度定义块>` 槽位：
 
 - `[Critical]`：豁免不成立（类别错配、引用错误、领域触及）——必须回退建模
 - `[Major]`：理由不充分（rationale / evidence 缺证据）——必须补齐后重审

@@ -32,7 +32,7 @@
 `stale:<reason>`，从该阶段重新执行。
 
 旧 checkpoint 若缺少 Requirement Baseline ID、Input Signature、Complexity 或 Risk，
-不得直接自动复用。Controller 可从原 requirement、artifact 和 scoped diff 重建一次签名
+不得直接自动复用。Orchestrator 可从原 requirement、artifact 和 scoped diff 重建一次签名
 并写迁移 Decision Log；证据无法重建时按 stale 处理。
 
 ## Review 复用

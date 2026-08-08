@@ -2,24 +2,31 @@
 # Validate that content Stage Results have policy-compliant Review Results.
 #
 # Usage:
-#   check-review-results.sh --checkpoint <path/to/workflow-checkpoint.md>
+#   check-review-results.sh --checkpoint <path/to/workflow-checkpoint.md> [--repo-root <dir>]
 #   check-review-results.sh --self-test
+#
+# --repo-root is the base for resolving relative Review Result paths
+# (default: $PWD).
 #
 # Exit codes:
 #   0 — all checks pass
 #   1 — usage error
-#   2 — missing Stage Results or required Review Results
+#   2 — missing Stage Results, missing Review Results, or a Review Result path
+#       that does not resolve to a non-empty file
 #   3 — malformed policy or Review Results value
 
 set -eo pipefail
 
 CHECKPOINT=""
 SELF_TEST=0
+REPO_ROOT="$PWD"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --checkpoint=*) CHECKPOINT="${1#*=}"; shift ;;
     --checkpoint) CHECKPOINT="$2"; shift 2 ;;
+    --repo-root=*) REPO_ROOT="${1#*=}"; shift ;;
+    --repo-root) REPO_ROOT="$2"; shift 2 ;;
     --self-test) SELF_TEST=1; shift ;;
     -h|--help)
       sed -n '2,/^$/{s/^# //;s/^#//;p;}' "$0"
@@ -94,7 +101,7 @@ case "$assurance_lower" in
   *) echo "Invalid or missing Assurance Profile in checkpoint" >&2; exit 3 ;;
 esac
 case "$worker_policy_lower" in
-  subagent-allowed|controller-only) worker_policy="$worker_policy_lower" ;;
+  subagent-allowed|orchestrator-only) worker_policy="$worker_policy_lower" ;;
   *) echo "Invalid or missing Worker Execution Policy in checkpoint" >&2; exit 3 ;;
 esac
 case "$review_policy_lower" in
@@ -214,8 +221,8 @@ validate_review_value() {
     echo "Review Runner Policy 'manual-only' cannot use cross-agent executor: $key" >&2
     return 3
   fi
-  if [[ "$worker_policy" == "controller-only" && "$executor" == "subagent" ]]; then
-    echo "Worker Execution Policy 'controller-only' cannot use subagent executor: $key" >&2
+  if [[ "$worker_policy" == "orchestrator-only" && "$executor" == "subagent" ]]; then
+    echo "Worker Execution Policy 'orchestrator-only' cannot use subagent executor: $key" >&2
     return 3
   fi
 
@@ -224,7 +231,7 @@ validate_review_value() {
     if [[ "$review_policy" == "manual-only" && "$required" -gt 1 ]]; then
       required=1
     fi
-    if [[ "$worker_policy" == "controller-only" && "$required" -gt 0 ]]; then
+    if [[ "$worker_policy" == "orchestrator-only" && "$required" -gt 0 ]]; then
       required=0
     fi
   fi
@@ -233,6 +240,47 @@ validate_review_value() {
     echo "Review Executor '$executor' below required tier '$(executor_name "$required")' for key: $key" >&2
     return 3
   fi
+
+  # Evidence existence. Without this the tier check only proves a well-formed
+  # string was typed into the checkpoint — a path pointing at nothing passes
+  # the regex and yields review evidence that looks compliant and is not.
+  # Multiple reviews in one stage join their paths with a comma and no space;
+  # subagent / self tiers append a '#<anchor>' fragment that must be stripped
+  # before stat.
+  local paths segment path resolved
+  paths="${value#*:}"
+
+  # Degenerate segments are rejected, never skipped — skipping them is the
+  # fail-open shape this whole check exists to close. Empty segments are matched
+  # on the raw string rather than by word splitting, because bash drops a
+  # trailing empty field and that would leave 'path,' silently accepted.
+  if [[ "$paths" == ,* || "$paths" == *, || "$paths" == *,,* ]]; then
+    echo "Empty Review Result path segment for key: $key" >&2
+    echo "  value: $value" >&2
+    return 3
+  fi
+
+  local IFS=','
+  for segment in $paths; do
+    path="${segment%%#*}"
+    if [[ -z "$path" ]]; then
+      echo "Review Result segment has an anchor but no path for key: $key" >&2
+      echo "  segment: $segment" >&2
+      return 3
+    fi
+    if [[ "$path" == /* ]]; then
+      resolved="$path"
+    else
+      resolved="$REPO_ROOT/$path"
+    fi
+    # -f as well as -s: -s alone is true for a directory.
+    if [[ ! -f "$resolved" || ! -s "$resolved" ]]; then
+      echo "Review Result path missing, empty, or not a regular file for key: $key" >&2
+      echo "  path: $path" >&2
+      echo "  resolved against --repo-root: $resolved" >&2
+      return 2
+    fi
+  done
   return 0
 }
 

@@ -70,7 +70,7 @@ metadata:
       handoff（本 skill 被独立调用）时按 `../spec-driven-dev/guides/review.md` 的「worker
       独立调用时」自行判断。本步骤与步骤 7 使用**同一档位**
     - 三档共用同一份审查 prompt，降档只降低独立性，不减少审查项。`cross-agent` 档按
-      `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义；`subagent` / `self` 档
+      `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义——**此时本 skill 就是该协议里的 controller**，被拉起的 runner 子进程是 agent；协议加在 controller 头上的义务（每轮写 `agent-judgment.md`、有真 Major 必须启动验证轮、不得写 runner 独占的 `agent-status.txt`）全部由本 skill 承担；`subagent` / `self` 档
       只跑单轮，逐条裁决后修复即收敛
     - 审查范围同时覆盖主场景和 expansion pass 补出的场景
     - 必查项：主流程、失败路径、危险边界是否遗漏；`[CRITICAL]` 标记是否合理；`CONTRACT / INTEGRATION / PROPERTY / UNIT` 类型是否合理；每个场景的 `upstream-ref` 是否真实且必要；是否越出 `TechnicalSpec` 或 `Upstream Models`；是否包含 overtest 场景；新增场景是否能说明不测试的具体业务风险

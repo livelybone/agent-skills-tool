@@ -37,7 +37,7 @@ Epic 收尾（所有模块完成后跑一次）：
 
 - 调用 `modeling-first` 识别所有受影响的 `docs/models/<scenario>/<name>.md`
 - `modeling-first` 在自己的 Step 8 审查本次产出或更新的**全部**建模单元，档位取
-  `StageHandoff.Review Executor`；Controller 从 `StageResult` 登记结果
+  `StageHandoff.Review Executor`；Orchestrator 从 `StageResult` 登记结果
 - 不允许没有模型就直接切模块
 
 ## 步骤 4 — Modeling Exemption Review（仅豁免路径）
@@ -80,7 +80,7 @@ Plan 生成后必须通过：
 ## 步骤 7-9 — Route Modules
 
 对 plan 中的每个模块 M，按依赖顺序执行内容序列。每个阶段的审查在 worker 内部完成，
-Controller 派发档位并登记结果：
+Orchestrator 派发档位并登记结果：
 
 | 子步 | 阶段 | 执行规则 |
 |------|------|---------|

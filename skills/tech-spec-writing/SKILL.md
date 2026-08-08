@@ -64,7 +64,7 @@ metadata:
      handoff（本 skill 被独立调用）时按 `../spec-driven-dev/guides/review.md` 的「worker
      独立调用时」自行判断
    - 三档共用同一份审查 prompt，降档只降低独立性，不减少审查项。`cross-agent` 档按
-     `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义；`subagent` / `self` 档
+     `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义——**此时本 skill 就是该协议里的 controller**，被拉起的 runner 子进程是 agent；协议加在 controller 头上的义务（每轮写 `agent-judgment.md`、有真 Major 必须启动验证轮、不得写 runner 独占的 `agent-status.txt`）全部由本 skill 承担；`subagent` / `self` 档
      只跑单轮，逐条裁决后修复即收敛
    - 审查基准仅限 prompt「输入」节列出的材料；无法锚定到输入材料的发现按 `[Info]` 处理，
      不触发修复，也不作为回退理由

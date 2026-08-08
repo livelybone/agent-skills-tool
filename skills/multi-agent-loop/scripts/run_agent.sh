@@ -166,6 +166,7 @@ fi
 # 零成本换物理防御面，避免 --prepared-status-file 被当成隐藏绕过入口。
 if [[ "$SKIP_JUDGMENT_CHECK" -eq 0 ]]; then
   missing_judgments=()
+  illegal_statuses=()
   if [[ -d "$TASK_DIR" ]]; then
     for existing_round_dir in "$TASK_DIR"/r*/; do
       [[ -d "$existing_round_dir" ]] || continue
@@ -175,13 +176,37 @@ if [[ "$SKIP_JUDGMENT_CHECK" -eq 0 ]]; then
       existing_status_file="${existing_round_dir}agent-status.txt"
       existing_output_file="${existing_round_dir}agent-output.md"
       existing_judgment_file="${existing_round_dir}agent-judgment.md"
-      if [[ -f "$existing_status_file" && -f "$existing_output_file" ]]; then
-        existing_status_content="$(< "$existing_status_file")"
+      [[ -f "$existing_status_file" ]] || continue
+      existing_status_content="$(< "$existing_status_file")"
+      # Status 白名单：agent-status.txt 由 runner 独占写入，合法值只有三个——
+      # ""（运行中）/ "done" / "error"。任何其他值意味着有人（通常是 controller
+      # 把它当成了"审查结论"字段）覆盖了这个文件。必须拒绝而不是跳过：用等值
+      # 判断代替白名单会让未知值静默绕过下面的 judgment gate，实测发生过。
+      case "$existing_status_content" in
+        ""|done|error) ;;
+        *) illegal_statuses+=("$existing_status_file: '$existing_status_content'") ;;
+      esac
+      if [[ -f "$existing_output_file" ]]; then
         if [[ "$existing_status_content" == "done" && ( ! -s "$existing_judgment_file" ) ]]; then
           missing_judgments+=("$existing_judgment_file")
         fi
       fi
     done
+  fi
+  if (( ${#illegal_statuses[@]} > 0 )); then
+    if [[ "$PREPARED_STATUS_FILE" -eq 1 && -f "$STATUS_FILE" ]]; then
+      write_status "error"
+    fi
+    echo "status gate: prior rounds in '$TASK_NAME' contain illegal agent-status.txt values." >&2
+    echo "agent-status.txt is runner-owned; the only legal values are '' (running), 'done', 'error'." >&2
+    for f in "${illegal_statuses[@]}"; do
+      echo "  - $f" >&2
+    done
+    echo "The controller must NOT write this file. Record the review verdict on the" >&2
+    echo "'loop-decision:' line of agent-judgment.md instead (see SKILL.md §「文件所有权」)." >&2
+    echo "Fix: restore each file to 'done' or 'error' to match what actually happened," >&2
+    echo "then write the missing agent-judgment.md." >&2
+    exit 2
   fi
   if (( ${#missing_judgments[@]} > 0 )); then
     if [[ "$PREPARED_STATUS_FILE" -eq 1 && -f "$STATUS_FILE" ]]; then

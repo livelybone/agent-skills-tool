@@ -59,9 +59,9 @@ orchestrator 在写 `StageHandoff` 时派生档位，并写入 `Review Executor`
   - 命中规则 3–4 的阶段：降为 `subagent`。
   - 命中规则 1（Epic Plan 审查）或规则 2（`Assurance = Strict`）：**不得降档**，必须停为
     `blocked:missing-cross-agent-authorization` 或升级给用户。
-- `Worker Execution Policy = controller-only` 时不得使用 `subagent`；该档降为 `self`。
-- **宿主平台没有可用 subagent 时，Controller 必须把 `Worker Execution Policy` 写成
-  `controller-only`**，再按上一条降档。不存在「policy 写 `subagent-allowed`、实际用 `self`」
+- `Worker Execution Policy = orchestrator-only` 时不得使用 `subagent`；该档降为 `self`。
+- **宿主平台没有可用 subagent 时，Orchestrator 必须把 `Worker Execution Policy` 写成
+  `orchestrator-only`**，再按上一条降档。不存在「policy 写 `subagent-allowed`、实际用 `self`」
   的第三条路径——机械校验只能看到 checkpoint 上的 policy 字段，看不到平台事实；留一条
   无记录的降档等于给任意降档开后门，脚本会直接拒绝这种组合。降级理由仍写进
   `StageResult.Review Downgrade Reason`。
@@ -94,8 +94,8 @@ Plan 是整个编排的骨架，错误会传播到每个模块。两者遇到授
 | 其余 | `subagent` |
 | subagent 不可用 | `self`，且**必须把逐条清单裁决原文写入 Decision Log**（不得写摘要），并记 `Review Downgrade Reason` |
 
-「subagent 不可用」在 checkpoint 上只有一种表示：`Worker Execution Policy = controller-only`。
-宿主平台没有可用 subagent 时必须先把 policy 改写成 `controller-only`（见上节），不得在
+「subagent 不可用」在 checkpoint 上只有一种表示：`Worker Execution Policy = orchestrator-only`。
+宿主平台没有可用 subagent 时必须先把 policy 改写成 `orchestrator-only`（见上节），不得在
 `subagent-allowed` 下直接落 `self`。此时走 `self` + 全量清单留痕。
 
 Risk 从 Normal 升为 High 时，已完成的 test / impl 阶段若实际档位低于 `cross-agent`，
@@ -117,6 +117,13 @@ worker 收到 `Review Executor` 后：
 1. 按本 skill 自己的 `prompts/*-review.md` 组织审查指令，不改写审查项。
 2. `cross-agent` 档按 `multi-agent-loop` 协议执行；轮次、收敛、裁决、升级边界完全由
    `multi-agent-loop` 定义，本文件不复述，也不添加默认轮数。
+   **角色归属**：此时 worker 自己就是 `multi-agent-loop` 协议里的 **controller**——被拉起的
+   runner 子进程是 agent，worker 是指挥它的那一方。该协议加在 controller 头上的全部义务
+   由 worker 承担：每轮读完 `agent-output.md` 必须逐条独立重评并写 `agent-judgment.md`
+   （含 `propagation-check:` 与 `loop-decision:` 尾行），有真 Major 必须启动验证轮，且
+   **不得写 `agent-status.txt`**（该文件由 runner 独占，审查结论写 `loop-decision:` 行）。
+   注意术语区分：`multi-agent-loop` 的 controller ≠ 本 skill 的 orchestrator；`cross-agent`
+   档下前者由 worker 扮演，与 orchestrator 无关。
 3. `subagent` / `self` 档只跑单轮，逐条裁决后修复，修复完成即收敛。
 4. 审查纪律对三档一致：审查基准仅限该 prompt「输入」节列出的材料；无法锚定到输入材料
    的发现一律按 `[Info]` 处理，不得据此触发修复或上游回退；修复不得超出被审查产物原有
@@ -157,12 +164,17 @@ orchestrator 读到 `StageResult` 后，把审查档位与路径抄进
 - 实际档位低于该阶段派生的最低档位（含 Complexity 下限、High Risk 抬升、Strict 抬升、
   豁免 `subagent` 下限、Epic Plan `cross-agent` 下限）
 - `Review Runner Policy = manual-only` 却记了 `cross-agent`
-- `Worker Execution Policy = controller-only` 却记了 `subagent`
+- `Worker Execution Policy = orchestrator-only` 却记了 `subagent`
+- **路径指向的文件不存在或为空**——多路径按逗号逐个校验，`#<锚点>` 片段先剥掉再 stat。
+  相对路径以 `--repo-root`（默认 `$PWD`）为基准；空路径段与"只有锚点没有路径"（`self:#审查记录`）
+  一律按畸形值拒绝，不得跳过。这条**部分**补上 `multi-agent-loop` judgment gate 的末轮漏检：
+  该 gate 只在启动下一轮时触发，终止那一轮缺 judgment 循环内部无人报错；但脚本无从判断哪轮是
+  末轮，转录时若把路径指向较早轮次的 judgment，末轮缺失仍检不出
 
 脚本**不能**做的：打开 `StageResult` 校验四个审查字段是否齐全；判断
-`Review Downgrade Reason` 是否属实；判断审查是否真的执行过而非 worker 伪报；校验
-`self` 档要求的 Decision Log 全量清单是否真的写了。这些只能靠 orchestrator 在转录时人工
-确认。接受这个下限是本设计的代价。
+`Review Downgrade Reason` 是否属实；判断审查记录的**内容**是否真实（只验存在且非空，
+写一行占位符照样通过）；校验 `self` 档要求的 Decision Log 全量清单是否真的写了。这些只能
+靠 orchestrator 在转录时人工确认。接受这个下限是本设计的代价。
 
 ## 上游回退（`blocked-upstream`）
 
@@ -205,13 +217,13 @@ checkpoint 状态，也不知道上游阶段的复用签名。分流规则：
 
 **编排层自有审查的 StageResult 要求**：`check-review-results.sh` 以
 `WorkflowCheckpoint.Stage Results` 的 key 为唯一遍历源——**没有 Stage Results 条目的阶段，
-它的档位下限完全不会被校验**。因此两项编排层审查都必须由 Controller inline 产出对应
+它的档位下限完全不会被校验**。因此两项编排层审查都必须由 Orchestrator inline 产出对应
 `StageResult` 并登记：
 
-- 走豁免时 `modeling-first` 不被调用，Controller 仍必须产出 `<module>/modeling` 的
+- 走豁免时 `modeling-first` 不被调用，Orchestrator 仍必须产出 `<module>/modeling` 的
   `StageResult`。缺它则豁免审查的 `subagent` 下限失效——而豁免审查恰恰是唯一没有下游能
   兜底的一条。
-- Epic Plan 由 Controller 产出，必须登记 `_workflow/plan` 的 `StageResult`（见
+- Epic Plan 由 Orchestrator 产出，必须登记 `_workflow/plan` 的 `StageResult`（见
   `workflows/epic.md` 步骤 5）。缺它则 Plan Review 的 `cross-agent` 下限失效。
 
 走 `cross-agent` 档时按 `multi-agent-loop` 协议执行：

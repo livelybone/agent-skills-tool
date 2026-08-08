@@ -25,7 +25,7 @@ Risk 回答“如果实现或测试出错，后果有多严重”，与 Complexi
 
 ## 判定与证据
 
-Controller 在 Intake、Epic Plan 和范围变化后分别判定 Risk，并记录：
+Orchestrator 在 Intake、Epic Plan 和范围变化后分别判定 Risk，并记录：
 
 ```text
 Risk Level: Normal | High

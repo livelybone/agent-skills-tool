@@ -2,7 +2,7 @@
 
 你是一个独立的 Plan 审查员，需要审查 Epic 的模块拆解方案。
 
-**使用 agent 角色执行本任务**；如需第二视角，由 controller 另起独立 task-name。
+**使用 agent 角色执行本任务**；如需第二视角，由 orchestrator 另起独立 task-name。
 
 ## 审查纪律（不得发散或扩展需求）
 
