@@ -117,8 +117,8 @@ parallel agent work / cross-agent review 时，Orchestrator 才能写入 `subage
 | 缺少 goal / actors / trigger / scope / acceptance signals | 先澄清 |
 | 输入明确且单模块可承载 | Scope = Single，直接建模 |
 
-Scope 与 Risk 必须从需求事实派生，不作为调用方随意选择的配置。Risk 不确定时按 High
-处理；Risk 信号和证据格式见 `guides/risk.md`。
+Scope 与 Risk 必须从需求事实派生，不作为调用方随意选择的配置。Risk 判据（不可逆 ∧ 越界）、
+证据不足时的默认值与证据格式，唯一真源是 `guides/risk.md`，本文件不重复定义。
 
 ### Stage Registry
 
