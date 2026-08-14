@@ -113,12 +113,34 @@ parallel agent work / cross-agent review 时，Orchestrator 才能写入 `subage
 | 未指定 `--auto` | Interaction = Standard：关键 gate 等待人工确认 |
 | 明确指定 `--strict` / “严格完整流程” | Assurance = Strict：所有阶段审查使用 `cross-agent` 档 |
 | 未指定严格流程 | Assurance = Adaptive：按 Complexity × Risk 决定 Review Executor 档位 |
-| 跨多个模块或需要模块契约 | Scope = Epic：先建模再 plan |
-| 缺少 goal / actors / trigger / scope / acceptance signals | 先澄清 |
-| 输入明确且单模块可承载 | Scope = Single，直接建模 |
+| 缺少 goal / actors / trigger / scope / acceptance signals | 先澄清；补齐后再判 Scope |
+| 满足下方 Epic gate | Scope = Epic：先建模再 plan |
+| 其余一切 | Scope = Single，直接建模 |
 
-Scope 与 Risk 必须从需求事实派生，不作为调用方随意选择的配置。Risk 判据（不可逆 ∧ 越界）、
-证据不足时的默认值与证据格式，唯一真源是 `guides/risk.md`，本文件不重复定义。
+Interaction、Assurance、Scope 是三个正交维度，各自独立求值。Scope 维度的上述三行按自上而下
+first-match，命中即停——输入不完整时先澄清，不进入 Epic gate 判定。
+
+Epic gate（三条 AND，全中才是 Epic，缺一即 Single）。gate 里的「单元」指 plan 要产出的候选
+模块（`workflows/epic.md` 步骤 5 的 `What`），不是 `modeling-first` 的建模单元
+（`scenario × 业务模块`）——一个建模单元可以横跨多个候选模块，判定必须用候选模块这一粒度：
+
+1. 拆出的单元各自可独立交付
+2. 每个单元有独立验收信号：不依赖其它单元**完成**即可验收——验收可基于契约、stub 或
+   mock，不要求依赖方已实现（验收方可以是终端用户、上游调用方或运维 / 数据消费方，
+   不要求终端用户可感知）
+3. 单元可分批发布，不必同一次上线。单元间允许存在依赖与契约——依赖只决定发布顺序（见
+   `workflows/epic.md` 步骤 7-9 的依赖顺序约束），不否定 Epic
+
+gate 是**存在性**判断：只要存在一种拆法能拆出 ≥ 2 个同时满足三条的单元，即 Scope = Epic；
+拆法不唯一不影响路由结果，具体边界留给步骤 5 的 plan 决定。找不到任何这样的拆法即 Single。
+
+层 ≠ 模块：discovery / preflight / execution / runtime、UI / service / repository 是同一
+行为的垂直切面——删掉任一层需求即不成立，不满足条件 1、2，属 Scope = Single 且
+Complexity 可能为 `Complex`。规模信号（跨多文件、跨多层、高风险、改动面大）不是 Epic 判据。
+
+Scope 与 Risk 必须从需求事实派生，不作为调用方随意选择的配置。Scope 也不得从 Complexity
+或 Risk 反推——`Scope = Single` + `Complexity = Complex` 是合法组合。Risk 判据（不可逆 ∧
+越界）、证据不足时的默认值与证据格式，唯一真源是 `guides/risk.md`，本文件不重复定义。
 
 ### Stage Registry
 

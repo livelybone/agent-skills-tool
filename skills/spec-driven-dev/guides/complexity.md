@@ -58,6 +58,12 @@ Assurance = Adaptive 且未被更高优先级规则命中时：
 复杂度不得从风险反推。一个改动可以是 Trivial + High Risk（例如修改支付取整常量），也
 可以是 Complex + Normal Risk（例如复杂但完全本地、可逆的编辑器交互）。
 
+Scope 也不得从复杂度反推：`Complex` 描述结构复杂度，不蕴含 `Scope = Epic`。
+`Scope = Single` + `Complexity = Complex` 是合法组合（例如跨多层、但拆不出第二个可独立
+交付候选模块的改造）。`Complex` 里的“跨模块”指模块间契约相互作用，不等于 Epic gate 里
+“可独立交付的候选模块”；候选模块的粒度定义与 Epic 判据的唯一真源都是 `SKILL.md` 的
+Epic gate。
+
 ## Epic 说明
 
 - 每个模块分别标记 `Trivial / Simple / Medium / Complex`。

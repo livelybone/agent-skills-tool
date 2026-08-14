@@ -64,7 +64,7 @@
 ### 根变量（调用方实际需要输入的）
 
 - `WorkflowRun.mode: 'standard' | 'auto'`
-- `WorkflowRun.scope: 'single-module' | 'epic'`
+- `WorkflowRun.scope: 'single-module' | 'epic'` — 取值由需求事实经 `skills/spec-driven-dev/SKILL.md` 的 Epic gate（三条 AND）判定，不是调用方任选的配置
 - `WorkflowRun.requirementClarity: 'clear' | 'vague'`
 - `WorkflowRun.reviewRequested: boolean`
 - `WorkflowRun.currentStage: 'intake' | 'clarification' | 'modeling' | 'planning' | 'tech-spec' | 'test' | 'implementation' | 'verification'`
