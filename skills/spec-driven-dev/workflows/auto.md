@@ -55,9 +55,9 @@ Assurance、Complexity 与 Risk 决定。
 
 由 Orchestrator 执行：
 
-1. 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh` 对最终 Upstream Coverage Matrix 做机械校验。
+1. 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh` 对持久矩阵文件 `docs/coverage/<scenario>/<name>.md` 做机械校验。
 2. 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh --checkpoint <path>`，确认每个内容 stage（Clarification 除外）都有对应 `Review Results` 且档位合法，且每条 `Review Result` 路径指向的文件真实存在且非空（相对路径以 `--repo-root` 为基准，默认当前目录，仓库根之外运行时须显式传）。
-3. 输出 workflow summary：阶段清单、各阶段 Review Executor 档位与关键裁决、最终交付物、Upstream Coverage Matrix 状态、残留风险和 checkpoint 续接方式。
+3. 输出 workflow summary：阶段清单、各阶段 Review Executor 档位与关键裁决、最终交付物、本次增量在各持久矩阵文件中新增/变更的行、残留风险和 checkpoint 续接方式。
 
 失败分流规则同 `workflows/standard.md` 的 Workflow Verification。
 

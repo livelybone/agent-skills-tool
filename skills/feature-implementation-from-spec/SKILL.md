@@ -71,8 +71,11 @@ metadata:
 6. **产出交付报告**
    - 使用 `assets/templates/delivered-change.md`
    - 输出 `Spec Completeness Matrix`：逐条列出 spec 的功能域、对应测试和实现状态
-   - 输出 `Upstream Coverage Matrix`：逐条列出相关模型锚点、独立的 `Scenario ID`（若无对应场景则显式写 `N/A`）与精确 `spec-ref`、测试位置、实现位置和状态
-   - 若某条只能标记 `⚠️ NOT APPLICABLE + 理由`，理由必须具体且与 spec 边界一致
+   - 更新**持久矩阵** `docs/coverage/<scenario>/<name>.md`（每个建模单元一个文件，跨增量累积；生命周期见 `../spec-driven-dev/guides/upstream-coverage.md`）：新增或更新本轮涉及的行，历史 `✅` 行原样结转，不为范围外锚点补 `NOT APPLICABLE`。该单元首次建立矩阵时必须枚举其全部锚点
+   - 在 `DeliveredChange` 里输出 `Upstream Coverage Matrix` 的**增量视图**：只列本轮新增或变更的行，列与持久矩阵一致
+   - 位置格式：`Test 位置` 用 `<file>:<Scenario ID>`，`Impl 位置` 用 `<file>:<symbol>`。行号在持久矩阵中会随无关编辑腐烂且脚本查不出来，只在确实无符号可指时才用
+   - 若某条只能标记 `⚠️ NOT APPLICABLE + 理由`，理由必须属于 guide 允许的三类（元信息 / 非功能性约束 / 未来扩展）；"本轮不实现"不是合法理由——不涉及的锚点不该动它那一行
+   - 本次改动触及某建模单元时，该单元矩阵里**结转的历史 `✅` 行**必须重新对照一遍，不能只看本轮新增的行
 
 7. **审查交付**
    - 审查指令正文使用 `prompts/impl-review.md`，被审查对象是 `DeliveredChange` + 实现代码
@@ -96,7 +99,8 @@ metadata:
 
 8. **交棒下游**
    - 向评审或 CI 交付 `DeliveredChange`
-   - review 与 CI 的消费入口为 `DeliveredChange` 的 `Spec Completeness Matrix` / `Upstream Coverage Matrix` / `Validation` / `Blockers` 四节；这些节缺失或与实现/测试不对齐时，下游应当拒收并回退
+   - review 的消费入口为 `DeliveredChange` 的 `Spec Completeness Matrix` / `Upstream Coverage Matrix (增量视图)` / `Carried-Forward Rows Rechecked` / `Validation` / `Blockers` 五节；这些节缺失或与实现/测试不对齐时，下游应当拒收并回退
+   - CI 的机械校验对象是**持久矩阵** `docs/coverage/<scenario>/<name>.md`，不是 `DeliveredChange` 里的增量视图；增量视图中 `✅` / `⚠️ NOT APPLICABLE` 的行必须已写回对应持久矩阵
    - 若状态为 `Blocked`，明确指出阻塞原因与未完成项，不交付伪完成结果
 
 ## 产物与格式
@@ -189,5 +193,5 @@ Golden examples：见 `references/golden-examples.md`
 - `prompts/impl-review.md` — 步骤 7 的审查指令正文（三档共用）
 - `../spec-driven-dev/guides/review.md` — Review Executor 三档语义、派生与降档规则的唯一真源
 - `../spec-driven-dev/templates/stage-result.md` — 编排语境下审查字段与 `blocked-upstream` 的登记格式
-- `../spec-driven-dev/guides/upstream-coverage.md` — `Upstream Coverage Matrix` 的权威结构与机械校验规则。本 skill 的 6 列模板是该 5 列结构的**严格超集**：把权威结构中的 `Spec 场景` 拆为 `Scenario ID` + `spec-ref` 两列以强化场景级追溯，其余列与语义一致，`check-upstream-coverage.sh` 的锚点存在性与覆盖率校验仍适用
+- `../spec-driven-dev/guides/upstream-coverage.md` — `Upstream Coverage Matrix` 的权威结构、持久化生命周期与机械校验规则。权威结构是 6 列（`upstream 条目 / Scenario ID / spec-ref / Test 位置 / Impl 位置 / 状态`），持久矩阵按此结构写；本 skill 的 `DeliveredChange` 增量视图在其前多一列 `Coverage File`（增量会横跨多个建模单元，需逐行标明写回哪个矩阵文件），其余列与语义一致，`check-upstream-coverage.sh` 的校验跑的是持久矩阵
 - `../spec-driven-dev/guides/upstream-ref.md` — `upstream-ref` / `@upstream` 的语法、锚点命名与各阶段落位方式

@@ -59,15 +59,15 @@ Strict、实际不是的 workflow。
 
 由 Orchestrator 执行：
 
-1. 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh` 对最终 Upstream Coverage Matrix 做机械校验（多单元场景按 `guides/upstream-coverage.md` 分别执行）。
+1. 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh` 对**持久矩阵文件** `docs/coverage/<scenario>/<name>.md` 做机械校验（多单元场景按 `guides/upstream-coverage.md` 分别执行）。校验对象是持久矩阵，不是 `DeliveredChange` 里的增量视图章节。
 2. 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh --checkpoint <path>`，确认每个内容 stage（Clarification 除外）都有对应 `Review Results` 且档位合法，且每条 `Review Result` 路径指向的文件真实存在且非空（相对路径以 `--repo-root` 为基准，默认当前目录，仓库根之外运行时须显式传）。
 3. 汇总当前状态、各阶段 Review Executor 档位与降档理由、blockers / unfinished items / residual risks，以及下一次会话如何从 checkpoint 续接。
 
 失败回退：
 
 - Matrix exit 2 → 回到产生非法 upstream-ref 的阶段。
-- Matrix exit 3 → 回到 `feature-implementation-from-spec`，补齐覆盖行或追加有效 NOT APPLICABLE 理由。
-- Matrix exit 4 → 按位置失真所在列回到对应 worker（Spec / Test / Impl）。
+- Matrix exit 3 → 回到 `feature-implementation-from-spec`，在持久矩阵中补齐缺失锚点的行或追加有效 NOT APPLICABLE 理由。注意持久矩阵下"本轮不涉及"不是合法的 NOT APPLICABLE 理由——缺行意味着该锚点从未被任何增量覆盖过。
+- Matrix exit 4 → 按位置失真所在列回到对应 worker（Spec / Test / Impl）。位置应优先写 token 形式（`Test 位置` 用 Scenario ID，`Impl 位置` 用符号名），行号在持久矩阵中会随无关编辑腐烂。
 - Matrix exit 5 → Orchestrator 修复 matrix 文件本身。
 
 ## Decision Log 补充

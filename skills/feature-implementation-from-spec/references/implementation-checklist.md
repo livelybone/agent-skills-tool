@@ -42,4 +42,7 @@
 
 8. **Delivery Report**
    - `Spec Completeness Matrix` 是否覆盖了每个功能域？
-   - `Upstream Coverage Matrix` 是否覆盖了每个相关模型锚点，并保留精确的 `Scenario ID`（或显式 `N/A`）与 `spec-ref`？
+   - 持久矩阵 `docs/coverage/<scenario>/<name>.md` 是否覆盖了该单元每个模型锚点，并保留精确的 `Scenario ID`（或显式 `N/A`）与 `spec-ref`？
+   - `Test 位置` 是否用 Scenario ID、`Impl 位置` 是否用符号名（而非会腐烂的行号）？
+   - `DeliveredChange` 的 `Upstream Coverage Matrix (增量视图)` 是否只列本轮新增/变更的行？
+   - 本次触及了建模单元时，`Carried-Forward Rows Rechecked` 是否记录了结转 `✅` 行的复查结论？

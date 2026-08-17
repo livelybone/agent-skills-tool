@@ -155,7 +155,7 @@ Epic workflow 完成时，应满足：
 - 每个模块都已按顺序完成或复用对应 worker，并记录合法档位的审查结果
 - 每个模块的内容阶段都有可定位的 `StageResult`
 - 每个模块的 `WorkflowCheckpoint` 已通过 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh`
-- 每个模块的 Upstream Coverage Matrix 已产出并通过 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh`（多单元按 `guides/upstream-coverage.md` "Epic 多模块场景的调用方式" 分别校验）
+- 每个模块涉及建模单元的持久矩阵 `docs/coverage/<scenario>/<name>.md` 已建立或更新，并通过 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh`（多单元按 `guides/upstream-coverage.md` "Epic 多模块场景的调用方式" 分别校验）。Epic 通常是某单元首次建立矩阵的时机，此时必须全量枚举该单元的锚点
 - 每个模块的最终状态都能由 checkpoint 清晰说明
 - orchestrator 能输出整个 Epic 当前是 `done`、`partially-done` 还是 `blocked`
 

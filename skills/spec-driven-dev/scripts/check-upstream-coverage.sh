@@ -115,6 +115,24 @@ export function validate() {}
 export function render() {}
 export function pagination() {}
 EOF_SELF
+  # Test file carrying Scenario IDs — the stable Test-location form for a
+  # persistent coverage matrix (see guides/upstream-coverage.md).
+  cat > tests/order.test.ts <<'EOF_SELF'
+// @scenario S-1
+it('rejects negative total', () => {});
+// @scenario S-2
+it('derives total from items', () => {});
+EOF_SELF
+  # Files holding ONLY a longer ID, to prove `S-1` does not match inside
+  # `S-10` (digit continuation) or `S-1-extra` (hyphen continuation).
+  cat > tests/boundary.test.ts <<'EOF_SELF'
+// @scenario S-10
+it('boundary case', () => {});
+EOF_SELF
+  cat > tests/hyphen.test.ts <<'EOF_SELF'
+// @scenario S-1-extra
+it('hyphen continuation case', () => {});
+EOF_SELF
 
   UPSTREAM_PRIMARY="docs/models/domain/orders.md"
 
@@ -139,6 +157,14 @@ EOF_SELF
 | domain/orders.md#Invariant.Order.1 | S | src/order.ts:1 | src/order.ts:pagination | ✅ |" || ((fails++))
   run_case "full path ref works (docs/models/...)" 0 "| docs/models/domain/orders.md#Entity.Order | S | src/order.ts:1 | src/order.ts:cancel | ✅ |
 | docs/models/domain/orders.md#Invariant.Order.1 | S | src/order.ts:1 | src/order.ts:validate | ✅ |" || ((fails++))
+  run_case "Scenario ID as Test location accepted" 0 "| domain/orders.md#Entity.Order | S | tests/order.test.ts:S-1 | src/order.ts:cancel | ✅ |
+| domain/orders.md#Invariant.Order.1 | S | tests/order.test.ts:S-2 | src/order.ts:validate | ✅ |" || ((fails++))
+  run_case "absent Scenario ID rejected" 4 "| domain/orders.md#Entity.Order | S | tests/order.test.ts:S-3 | src/order.ts:cancel | ✅ |
+| domain/orders.md#Invariant.Order.1 | S | tests/order.test.ts:S-2 | src/order.ts:validate | ✅ |" || ((fails++))
+  run_case "Scenario ID must not prefix-match a longer ID (S-1 vs S-10)" 4 "| domain/orders.md#Entity.Order | S | tests/boundary.test.ts:S-1 | src/order.ts:cancel | ✅ |
+| domain/orders.md#Invariant.Order.1 | S | tests/boundary.test.ts:S-10 | src/order.ts:validate | ✅ |" || ((fails++))
+  run_case "Scenario ID must not prefix-match across a hyphen (S-1 vs S-1-extra)" 4 "| domain/orders.md#Entity.Order | S | tests/hyphen.test.ts:S-1 | src/order.ts:cancel | ✅ |
+| domain/orders.md#Invariant.Order.1 | S | tests/hyphen.test.ts:S-1-extra | src/order.ts:validate | ✅ |" || ((fails++))
   run_case "complex symbol rejected" 4 "| domain/orders.md#Entity.Order | S | src/order.ts:1 | src/order.ts:get total() | ✅ |
 | domain/orders.md#Invariant.Order.1 | S | src/order.ts:1 | src/order.ts:cancel | ✅ |" || ((fails++))
   run_case "HTML comment must not count (single-line)" 3 "| domain/orders.md#Entity.Order | S | src/order.ts:1 | src/order.ts:cancel | ✅ |
@@ -151,6 +177,12 @@ line containing domain/orders.md#Invariant.Order.1
 still inside comment -->" || ((fails++))
   run_case "NOT APPLICABLE + rationale passes" 0 "| domain/orders.md#Entity.Order | — | — | — | ⚠️ NOT APPLICABLE + reason text |
 | domain/orders.md#Invariant.Order.1 | S | src/order.ts:1 | src/order.ts:cancel | ✅ |" || ((fails++))
+  # Status is read from the LAST non-empty cell only — a ✅ parked in any other
+  # column must not rescue a row whose real status is ❌.
+  run_case "stray ✅ in a non-status column does not mark the row covered" 3 "| domain/orders.md#Entity.Order | ✅ done earlier | src/order.ts:1 | src/order.ts:cancel | ❌ |
+| domain/orders.md#Invariant.Order.1 | S | src/order.ts:1 | src/order.ts:validate | ✅ |" || ((fails++))
+  run_case "trailing empty cells do not hide the status" 0 "| domain/orders.md#Entity.Order | S | src/order.ts:1 | src/order.ts:cancel | ✅ |   |
+| domain/orders.md#Invariant.Order.1 | S | src/order.ts:1 | src/order.ts:validate | ✅ |" || ((fails++))
   run_case "NOT APPLICABLE: colon rejected" 3 "| domain/orders.md#Entity.Order | — | — | — | ⚠️ NOT APPLICABLE: bad separator |
 | domain/orders.md#Invariant.Order.1 | S | src/order.ts:1 | src/order.ts:cancel | ✅ |" || ((fails++))
   run_case "conflicting statuses detected" 3 "| domain/orders.md#Entity.Order | S | src/order.ts:1 | src/order.ts:cancel | ✅ |
@@ -232,6 +264,11 @@ EOF_MATRIX
   run_case_with_ref "ref with unknown scenario rejected" 2 "spec/orders5.md" "upstream-ref: other/orders.md#Entity.Order" || ((fails++))
   # anchor without namespace prefix rejected
   run_case_with_ref "ref with non-namespace anchor rejected" 2 "spec/orders6.md" "upstream-ref: domain/orders.md#OrderThing" || ((fails++))
+  # `N/A` requires a reason (guides/upstream-ref.md)
+  run_case_with_ref "N/A with reason accepted" 0 "spec/na1.md" "upstream-ref: N/A + 纯基础设施测试，不对应任何建模条目" || ((fails++))
+  run_case_with_ref "bare N/A rejected" 2 "spec/na2.md" "upstream-ref: N/A" || ((fails++))
+  run_case_with_ref "N/A with empty reason rejected" 2 "spec/na3.md" "upstream-ref: N/A +" || ((fails++))
+  run_case_with_ref "@upstream N/A with reason accepted" 0 "spec/na4.md" "// @upstream N/A + compatibility regression test" || ((fails++))
   # --upstream pointing at non-modeling-first path rejected at load time
   echo "- x" > other.md
   cat > matrix.md <<'EOF_MATRIX'
@@ -569,6 +606,15 @@ collect_refs() {
       # Strip leading "N:" then extract everything after the keyword
       # Keep only the portion after the keyword
       payload=$(echo "$rest" | sed -E 's/^.*(upstream-ref:|@upstream)[[:space:]]*//')
+      # `N/A` is only legal with a reason (`N/A + <reason>`) — see
+      # guides/upstream-ref.md. Validate at payload level: the per-ref split
+      # below truncates at the first space, so the reason is invisible there.
+      if [[ "$payload" =~ ^[[:space:]]*N/A ]]; then
+        if [[ ! "$payload" =~ ^[[:space:]]*N/A[[:space:]]*\+[[:space:]]*[^[:space:]] ]]; then
+          echo -e "${file}:${lineno}\t__NA_NO_REASON__:${payload}\t__NA_NO_REASON__" >> "$REFS_FILE"
+        fi
+        continue
+      fi
       # Allow trailing commentary after the last ref; stop at ) or | or backtick
       # But keep it simple: split by comma, each item is "doc#anchor"
       echo "$payload" | tr ',' '\n' | while read -r ref; do
@@ -752,6 +798,13 @@ FAKE_LOG="$TMP_DIR/fake.log"
 
 while IFS=$'\t' read -r src doc anchor; do
   [[ -z "$anchor" ]] && continue
+  # `N/A` written without a reason — guides/upstream-ref.md requires one.
+  if [[ "$doc" == __NA_NO_REASON__:* ]]; then
+    orig="${doc#__NA_NO_REASON__:}"
+    echo "  - $src → 'N/A' without a reason (write 'N/A + <具体理由>'; got: ${orig})" >> "$FAKE_LOG"
+    FAIL_1=1
+    continue
+  fi
   # Unresolvable marker (non-modeling-unit path, invalid anchor format, or missing upstream)
   if [[ "$doc" == __UNRESOLVED__:* ]]; then
     orig="${doc#__UNRESOLVED__:}"
@@ -806,9 +859,21 @@ while IFS= read -r row; do
     doc="${ref%%#*}"
     anchor="${ref#*#}"
     doc_abs=$(resolve_doc_to_abs "$doc")
-    if echo "$row_stripped" | grep -qE '✅'; then
+    # Read the STATUS CELL only, not the whole row. Grepping the whole row lets
+    # a `✅` sitting in any other column (a note, a nested example) mark a row
+    # whose real status is `❌` as covered — a false green.
+    # The status is the row's LAST non-empty cell (see guides/upstream-coverage.md).
+    # A line with no `|` at all falls back to the whole line.
+    status_cell=$(echo "$row_stripped" | awk -F'|' '{
+      for (i = NF; i >= 1; i--) {
+        cell = $i
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", cell)
+        if (cell != "") { print cell; exit }
+      }
+    }')
+    if echo "$status_cell" | grep -qE '✅'; then
       status="ok"
-    elif echo "$row_stripped" | grep -qE 'NOT APPLICABLE[[:space:]]*\+[[:space:]]*[^[:space:]|]'; then
+    elif echo "$status_cell" | grep -qE 'NOT APPLICABLE[[:space:]]*\+[[:space:]]*[^[:space:]|]'; then
       status="ok"
     else
       status="invalid"
@@ -860,7 +925,11 @@ INVALID_LOG="$TMP_DIR/invalid-locs.log"
 
 # Matrix locations MUST use one of two forms:
 #   1. `path/to/file.ext:<lineno>` — integer line number only
-#   2. `path/to/file.ext:<identifier>` — single identifier matching /^[A-Za-z_][A-Za-z0-9_]*$/
+#   2. `path/to/file.ext:<token>` — single token matching /^[A-Za-z_][A-Za-z0-9_-]*$/
+#      Covers both code symbols (`generateCsv`) and Scenario IDs (`S-1`), the
+#      latter being the stable form for Test locations: a Scenario ID does not
+#      drift when unrelated edits shift line numbers, which matters because the
+#      coverage matrix is a persistent artifact (see guides/upstream-coverage.md).
 # Complex symbols (containing spaces, parens, dots, etc.) MUST use the line-number form.
 #
 # Extraction strategy: find any path-like token with a recognized extension,
@@ -935,15 +1004,22 @@ while IFS= read -r loc; do
       echo "  - INVALID LINE: $loc (file has $line_count lines)" >> "$INVALID_LOG"
       FAIL_3=1
     fi
-  elif [[ "$suffix" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-    # identifier symbol: whole-word match in file
-    if ! grep -qE "\\b${suffix}\\b" "$resolved" 2>/dev/null; then
+  elif [[ "$suffix" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]; then
+    # Code symbol (`generateCsv`) or Scenario ID (`S-1`): whole-token match in file.
+    #
+    # Do NOT use `\b` here. `\b` treats `-` as a boundary, so `\bS-1\b` matches
+    # inside `S-1-extra` — a Scenario ID that is a hyphen-prefix of a longer one
+    # would be silently accepted. Instead require the neighbouring characters to
+    # be outside the token alphabet (which includes `-`). This still rejects
+    # `S-1` against `S-10` (trailing `0` is in the alphabet) and still finds a
+    # plain symbol like `cancel` in `export function cancel() {}`.
+    if ! grep -qE "(^|[^A-Za-z0-9_-])${suffix}([^A-Za-z0-9_-]|$)" "$resolved" 2>/dev/null; then
       echo "  - SYMBOL NOT FOUND: $loc" >> "$INVALID_LOG"
       FAIL_3=1
     fi
   else
-    # Suffix isn't a valid line number or identifier — likely truncated complex symbol
-    echo "  - INVALID SUFFIX: $loc (use 'file:<lineno>' or 'file:<identifier>'; complex symbols must use line numbers)" >> "$INVALID_LOG"
+    # Suffix isn't a valid line number or token — likely truncated complex symbol
+    echo "  - INVALID SUFFIX: $loc (use 'file:<lineno>' or 'file:<token>' where token is a code symbol or Scenario ID; complex symbols must use line numbers)" >> "$INVALID_LOG"
     FAIL_3=1
   fi
 done < "$TMP_DIR/locs.txt"

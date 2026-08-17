@@ -23,11 +23,19 @@
 
 > `Status = Delivered` 时，`对应测试 suite` 不得为空、`-` 或占位文本。
 
-## Upstream Coverage Matrix
-| upstream 条目 | Scenario ID | spec-ref | Test 位置 | Impl 位置 | 状态 |
-|--------------|-------------|----------|----------|----------|------|
-| <docs/models/...#Anchor> | <verbatim Scenario ID, e.g. S-1> | <verbatim @spec-ref, e.g. Rules> | <tests/...:line> | <src/...:line or symbol> | ✅ |
-| <docs/models/...#Anchor> | <N/A> | <verbatim excluded spec-ref, e.g. Non-Goals> | <tests/...:line or -> | <src/...:line or -> | ⚠️ NOT APPLICABLE + <reason> |
+## Upstream Coverage Matrix (增量视图)
+> 只列本轮新增或变更的行。全量矩阵在持久文件 `docs/coverage/<scenario>/<name>.md`，机械校验跑的是那个文件。
+
+| Coverage File | upstream 条目 | Scenario ID | spec-ref | Test 位置 | Impl 位置 | 状态 |
+|---------------|--------------|-------------|----------|----------|----------|------|
+| <docs/coverage/domain/order.md> | <docs/models/...#Anchor> | <verbatim Scenario ID, e.g. S-1> | <verbatim @spec-ref, e.g. Rules> | <tests/...:S-1> | <src/...:symbol> | ✅ |
+| <docs/coverage/domain/order.md> | <docs/models/...#Anchor> | <N/A> | <verbatim excluded spec-ref, e.g. Non-Goals> | <-> | <-> | ⚠️ NOT APPLICABLE + <reason> |
+
+> `Test 位置` 用 Scenario ID、`Impl 位置` 用符号名——持久矩阵里行号会随无关编辑腐烂，且脚本只校验行号在文件范围内，指错行不会被发现。
+> `⚠️ NOT APPLICABLE` 理由限元信息 / 非功能性约束 / 未来扩展三类；"本轮不实现"不合法。
+
+## Carried-Forward Rows Rechecked
+- <本次触及的建模单元 → 复查了哪些结转的历史 ✅ 行、结论；未触及任何建模单元时写 none>
 
 ## Validation
 - <commands run and results>

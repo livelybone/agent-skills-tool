@@ -48,12 +48,14 @@
 
 （仅当 `TechnicalSpec.Upstream Models` 非 `N/A` 时适用）
 
-- 按 `../../spec-driven-dev/guides/upstream-coverage.md` 的「必须覆盖的建模条目类型」逐一对照：每类 upstream 条目是否都在 Matrix 中出现？
+- 审查对象是**持久矩阵** `docs/coverage/<scenario>/<name>.md`；`DeliveredChange` 里的是增量视图。增量视图中状态为 `✅` / `⚠️ NOT APPLICABLE` 的行，是否都已按其 `Coverage File` 列写回对应持久矩阵、且内容一致？（`❌ 待写回` 行只存在于增量视图——`❌` 不是持久矩阵的合法状态，`Status = Blocked` 时本轮不写回）
+- 按 `../../spec-driven-dev/guides/upstream-coverage.md` 的「必须覆盖的建模条目类型」逐一对照：每类 upstream 条目是否都在持久矩阵中出现？
 - 每行 Matrix 是否有：`upstream 条目 / Scenario ID / spec-ref / Test 位置 / Impl 位置 / 状态`？
-- `Test 位置` 的 `file:line` 是否真实指向一个可运行测试？
+- `Test 位置` 是否写成 `file:<Scenario ID>`、且该 ID 真实指向一个可运行测试？写成行号的要质问为什么（持久矩阵里行号会腐烂）
 - `Impl 位置` 的 `file:symbol` 是否真实指向实现代码中的一个符号（非 stub）？
-- `NOT APPLICABLE` 理由是否符合 `../../spec-driven-dev/guides/upstream-coverage.md` 允许的四类？"这条不变量太难测"、"很显然"、"本轮用不上"都不允许
-- 问题标注 `[Critical][Matrix 假覆盖]`（指向不存在位置） / `[Major][NOT APPLICABLE 理由不合法]` / `[Major][Matrix 缺行]`
+- `NOT APPLICABLE` 理由是否符合 guide 允许的三类（元信息 / 非功能性约束 / 未来扩展）？"这条不变量太难测"、"很显然"、"本轮不实现"都不允许
+- **结转行复查**：本次改动若触及某建模单元，该单元矩阵里结转的历史 `✅` 行是否被重新对照过？`DeliveredChange` 的 `Carried-Forward Rows Rechecked` 是否非空且言之有物？这是持久化后唯一能发现"锚点定义变了、实现没跟"的环节
+- 问题标注 `[Critical][Matrix 假覆盖]`（指向不存在位置） / `[Critical][结转行未复查]`（触及建模单元却未复查结转行） / `[Major][NOT APPLICABLE 理由不合法]` / `[Major][Matrix 缺行]`
 
 ### 2. 范围锁定与越界
 

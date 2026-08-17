@@ -2,7 +2,16 @@
 
 本 guide 只补充 `SKILL.md` 中建模产物引用与机械校验使用的 upstream-ref 格式，不定义阶段顺序或 gate 推进规则。
 
-> **本文件是 upstream-ref 语法、锚点命名、N/A 规则的唯一权威定义。** 所有 prompt、workflow、guide 文件引用本文件，不得各自重新定义。
+> **本文件是 upstream-ref 语法、锚点命名、以及 `upstream-ref: N/A` 规则的唯一权威定义。** 所有 prompt、workflow、guide 文件引用本文件，不得各自重新定义。
+>
+> **不包括**矩阵状态 `⚠️ NOT APPLICABLE` 的规则——那是方向相反的另一个概念，权威定义在 `upstream-coverage.md`：
+>
+> | 标记 | 方向 | 定义在 |
+> |------|------|--------|
+> | `upstream-ref: N/A` | 下游产物**没有对应的上游锚点**（如纯基础设施测试） | 本文件 |
+> | `⚠️ NOT APPLICABLE` | 上游锚点**没有对应的下游实现** | `upstream-coverage.md` |
+>
+> 两者同名不同义，理由清单不通用，不要互相套用。
 
 ## 语法
 
@@ -57,14 +66,17 @@ upstream-ref: N/A + <具体理由>
 upstream-ref: domain/order.md#Invariant.Order.3, domain/order.md#Derivation.Order.total
 ```
 
-## N/A 规则
+## `upstream-ref: N/A` 规则
 
-仅当确实不对应任何建模条目时可标 `N/A`（如纯基础设施测试、兼容性回归测试），**必须附具体理由**。审查时会质问理由合理性。
+> 方向：**下游产物找不到对应的上游锚点**。反方向（上游锚点没有下游实现）标 `⚠️ NOT APPLICABLE`，规则见 `upstream-coverage.md`，两套理由清单不通用。
+
+仅当确实不对应任何建模条目时可标 `N/A`（如纯基础设施测试、兼容性回归测试），**必须附具体理由**，格式 `N/A + <具体理由>`。
+
+理由的**存在性**由 `check-upstream-coverage.sh` 的校验 1 机械强制——裸 `N/A` 或 `N/A +` 后无内容 → exit 2。理由的**合理性**由审查兜底，脚本不判断。
 
 不接受的理由：
-- "这个场景太基础了"
-- "这条不变量太难测"
-- "这个派生关系很显然"
+- "这个场景太基础了" — 基础不等于不对应建模条目；先找锚点，找不到再说
+- "暂时没想到对应哪条" — 没想到不是没有，回去对照建模单元
 
 ## 各阶段的落位方式
 

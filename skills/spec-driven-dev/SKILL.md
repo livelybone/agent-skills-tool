@@ -215,7 +215,7 @@ worker；必须先把审查字段抄进 `WorkflowCheckpoint.Review Results`。
 
 ### 不可跳过校验
 
-- 引用建模单元时运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh`。
+- 引用建模单元时运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh`，校验对象是该单元的持久矩阵 `docs/coverage/<scenario>/<name>.md`（生命周期见 `guides/upstream-coverage.md`）。
 - Epic plan 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-plan-structure.sh`，并以 `cross-agent` 档执行 Plan Review。
 - Workflow Verification 完成前运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh` 校验 `WorkflowCheckpoint.Stage Results` / `Review Results` 配对、档位合法性，以及每条 `Review Result` 路径指向的文件真实存在且非空（相对路径以 `--repo-root` 为基准，默认当前目录）。
 - 走 modeling exemption 时执行 Modeling Exemption Review，档位不低于 `subagent`（宿主无可用 subagent 时按 `guides/review.md` 降为 `self` 并留痕）。**豁免路径仍必须由 Orchestrator inline 产出 `<module>/modeling` 的 `StageResult` 并登记到 checkpoint**——`check-review-results.sh` 只遍历 `Stage Results` 的 key，缺这条记录会让豁免审查的档位下限完全不被校验。
