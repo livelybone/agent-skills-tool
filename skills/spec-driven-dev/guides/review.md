@@ -35,6 +35,10 @@ orchestrator 只保留最后两项——它们审查的是**编排层自己的�
 
 `skipped` 不再是合法值。任何内容阶段都必须有 review 记录；最低档是 `self`。
 
+内容 worker 在没有 `StageHandoff` 的独立调用中默认使用 `self`。只有当前请求或适用的项目级
+指令明确要求本次或此类审查使用 `subagent` / `cross-agent` 时，才允许启用相应执行器。
+仅有一般性授权或平台能力可用，不构成档位指定。
+
 ## 档位派生规则
 
 orchestrator 在写 `StageHandoff` 时派生档位，并写入 `Review Executor` 字段。派生输入是
@@ -104,11 +108,13 @@ Risk 从 Normal 升为 High 时，已完成的 test / impl 阶段若实际档位
 ## worker 独立调用时
 
 worker skill 不经 orchestrator 被直接调用时，`StageHandoff` 不存在，因此没有
-`Review Executor` 字段。此时由 worker 自行判断：
+`Review Executor` 字段。此时按以下规则确定档位：
 
-1. 优先按当前会话已获得的授权选最高可用档位。
-2. 无法判断 Complexity / Risk 时按 `cross-agent` 处理（不确定时选更强独立性）。
-3. 宿主平台不支持时按上一节的降档规则退到 `self`，并在产物中写明。
+1. 当前请求或适用的项目级指令明确要求本次或此类审查使用 `subagent` / `cross-agent` 时，
+   使用指定档位；一般性授权不构成指定。
+2. 未明确指定时固定使用 `self`；不得根据 Complexity、Risk、平台能力或“更强保障”自行提档。
+3. 明确指定的执行器不可用或不满足授权约束时，按上一节的降档 / 阻塞规则处理并留痕。
+4. `self` 仍须使用同一份审查 prompt、逐条裁决 findings 并修复；默认自审不等于跳过审查。
 
 ## worker 侧执行契约
 

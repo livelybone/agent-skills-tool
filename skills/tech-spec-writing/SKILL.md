@@ -2,7 +2,7 @@
 name: tech-spec-writing
 description: "把完整需求或前置 handoff contract 翻译成可执行的 TechnicalSpec，明确业务规则、接口契约、状态变化和非目标，供测试设计与功能实现消费。触发词：写技术文档、tech spec、技术方案、spec writing、设计文档。"
 metadata:
-  version: 0.2.0
+  version: 0.2.1
   tags:
     - spec
     - design
@@ -60,9 +60,10 @@ metadata:
 
 6. **审查 `TechnicalSpec`**
    - 审查指令正文使用 `prompts/spec-review.md`
-   - 执行器档位取 `StageHandoff.Review Executor`（`cross-agent` / `subagent` / `self`）。无
-     handoff（本 skill 被独立调用）时按 `../spec-driven-dev/guides/review.md` 的「worker
-     独立调用时」自行判断
+   - 有 `StageHandoff` 时，执行器档位取其 `Review Executor`（`cross-agent` / `subagent` /
+     `self`）。无 handoff 时，仅当当前请求或适用的项目级指令明确要求本次或此类审查使用
+     `subagent` / `cross-agent` 才使用对应档位；否则默认 `self`，不得根据 Complexity、Risk
+     或平台能力自行提档。具体规则见 `../spec-driven-dev/guides/review.md` 的「worker 独立调用时」
    - 三档共用同一份审查 prompt，降档只降低独立性，不减少审查项。`cross-agent` 档按
      `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义——**此时本 skill 就是该协议里的 controller**，被拉起的 runner 子进程是 agent；协议加在 controller 头上的义务（每轮写 `agent-judgment.md`、有真 Major 必须启动验证轮、不得写 runner 独占的 `agent-status.txt`）全部由本 skill 承担；`subagent` / `self` 档
      只跑单轮，逐条裁决后修复即收敛
@@ -131,7 +132,8 @@ Golden examples：见 `references/golden-examples.md`
  - [ ] `Assumptions`、`Blocking Questions` 与非阻塞 `Open Questions` 明确区分
 - [ ] 产物不包含测试代码、实现代码或具体文件级实现步骤
 - [ ] 若状态为 `Ready for test/design`，下游无需再靠猜测补全主路径语义
-- [ ] 已按 `StageHandoff.Review Executor` 档位执行步骤 6 审查并逐条裁决 findings；档位低于 handoff 值时已写降级原因
+- [ ] 已按 handoff 或独立调用显式指定的档位执行；两者均未指定时默认 `self`；步骤 6 findings
+      已逐条裁决，发生降档时已写明原因
 - [ ] 审查发现指向上游（建模 / plan / 需求语义）时已停在 `blocked-upstream` + `Upstream Blocker`，未自行回退到上游 skill
 
 ## 验证方式
@@ -180,6 +182,9 @@ Golden examples：见 `references/golden-examples.md`
 - 不负责 Epic plan 编排或模块拆解
 
 ## 覆盖声明
+
+**v0.2.1**：worker 独立调用且未明确指定 `subagent` / `cross-agent` 时，步骤 6 默认使用
+`self`；默认自审仍执行完整审查 prompt、findings 裁决与修复。
 
 **v0.2.0**：新增步骤 6「审查 `TechnicalSpec`」，审查 prompt 由 `spec-driven-dev` 迁入本 skill 的 `prompts/spec-review.md`；执行器档位取 `StageHandoff.Review Executor`，编排语境下把档位与审查记录写入 `StageResult`。
 

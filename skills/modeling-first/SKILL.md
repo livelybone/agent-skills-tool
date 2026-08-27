@@ -2,7 +2,7 @@
 name: modeling-first
 description: "**MANDATORY prerequisite** — you MUST invoke this skill BEFORE starting any task that introduces new entities, state machines, multi-page UI components, multi-step processes, or complex business logic. Skipping it causes pattern-matching implementations (duplicate logic, parallel components, derived values exposed as inputs). 执行任务前先以 `scenario × 业务模块` 为单位建模理解（小任务用内联、文件级产出 `docs/models/<scenario>/<name>.md`，scenario 固定 domain/ui/components/process/state-machine 五选一），覆盖领域实体、状态机、业务流程、UI 组件识别等维度，适用于后端逻辑、前端视觉与交互、复杂业务拆解等所有场景。触发词：建模, modeling, 领域模型, 状态机, 拆解需求, 前端建模, 组件识别, 流程建模, 理解任务, 看板, 审批流, 列表页, 跨页面, understand task"
 metadata:
-  version: 0.4.0
+  version: 0.4.1
   tags: [modeling, design, architecture, pre-implementation]
 ---
 
@@ -235,9 +235,11 @@ INDEX.md 骨架与示例见 `docs/models/INDEX.md` 自身。
   `Review: N/A（内联模式）`。任务后续会进入 `spec-driven-dev` 等编排流程时本就必须用完整
   模式（见「内联模式与下游消费」），所以编排语境下不存在"内联 + 免审查"的路径
 - 审查指令正文使用 `prompts/modeling-review.md`
-- 执行器档位取 `StageHandoff.Review Executor`（`cross-agent` / `subagent` / `self`）。无
-  handoff（本 skill 被独立调用）时按 `../spec-driven-dev/guides/review.md` 的「worker
-  独立调用时」自行判断
+- 有 `StageHandoff` 时，执行器档位取其 `Review Executor`（`cross-agent` / `subagent` /
+  `self`）。无 handoff 时，仅当当前请求或适用的项目级指令明确要求本次或此类审查使用
+  `subagent` / `cross-agent` 才使用对应档位；否则默认 `self`，不得根据 Complexity、Risk 或
+  平台能力自行提档。
+  具体规则见 `../spec-driven-dev/guides/review.md` 的「worker 独立调用时」
 - 三档共用同一份审查 prompt，降档只降低独立性，不减少审查项。`cross-agent` 档按
   `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义——**此时本 skill 就是该协议里的 controller**，被拉起的 runner 子进程是 agent；协议加在 controller 头上的义务（每轮写 `agent-judgment.md`、有真 Major 必须启动验证轮、不得写 runner 独占的 `agent-status.txt`）全部由本 skill 承担；`subagent` / `self` 档只跑
   单轮，逐条裁决后修复即收敛
@@ -318,7 +320,8 @@ INDEX.md 骨架与示例见 `docs/models/INDEX.md` 自身。
 
 - [ ] 每个实体都有需求依据（原文引用或用户动作），不得凭空虚构
 - [ ] Open Questions 列出了所有无法独立决定的点，而非强行给出结论
-- [ ] 完整模式已按 `StageHandoff.Review Executor` 档位执行 Step 8 审查并裁决 findings；内联模式已注明 `Review: N/A（内联模式）`
+- [ ] 完整模式已按 handoff 或独立调用显式指定的档位执行；两者均未指定时默认 `self`；
+      Step 8 findings 已裁决；内联模式已注明 `Review: N/A（内联模式）`
 - [ ] 审查发现指向**需求本身**时已停在 `blocked-upstream` + `Upstream Blocker: clarification + <reason>`，未自行改写需求
 
 ### 内联模式特定检查
@@ -355,7 +358,9 @@ INDEX.md 骨架与示例见 `docs/models/INDEX.md` 自身。
 5. **最小性验证**：能否删掉任何一个实体/字段而不影响需求实现？能 → 违反"若无必要勿增实体"
 6. **可引用验证**（文件级模式）：产出文档的每个实体、关系、不变量、派生关系、聚合都带 `<!-- anchor: <Namespace>.<Name> -->` HTML 注释形式的显式锚点。**内联模式免除此项**。
 7. **可追溯验证**（内联模式）：实现代码的结构是否体现了建模识别的元素？
-8. **审查验证**（完整模式）：Step 8 是否实际执行、档位是否等于 `StageHandoff.Review Executor`（不等时是否写了降级原因）、findings 是否逐条裁决？内联模式检查是否显式写了 `Review: N/A（内联模式）`。
+8. **审查验证**（完整模式）：Step 8 是否实际执行？有 handoff 时档位是否一致（降档是否留痕）；
+   无 handoff 且未显式指定独立执行器时是否使用 `self`；findings 是否逐条裁决？内联模式是否
+   显式写了 `Review: N/A（内联模式）`？
 
 ### 产出即上游契约
 
@@ -378,6 +383,9 @@ INDEX.md 骨架与示例见 `docs/models/INDEX.md` 自身。
 > 跨模块的切分规划**可以**由调用方完成并传入清单；若调用方未切分，本 skill 在"多模块需求的处理"流程中产出切分提议并直接按提议推进，仅在有无法裁决的歧义时才请用户确认。
 
 ## 覆盖声明
+
+**v0.4.1**：worker 独立调用且未明确指定 `subagent` / `cross-agent` 时，Step 8 默认使用
+`self`；默认自审仍执行完整审查 prompt、findings 裁决与修复。
 
 **v0.4.0**：新增 Step 8「审查建模产物」（仅完整模式），审查 prompt 由 `spec-driven-dev` 迁入本 skill 的 `prompts/modeling-review.md`；执行器档位取 `StageHandoff.Review Executor`，编排语境下把档位与审查记录写入 `StageResult`。
 

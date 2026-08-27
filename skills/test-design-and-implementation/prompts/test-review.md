@@ -2,7 +2,8 @@
 
 本文件是审查指令正文模板，`cross-agent` / `subagent` / `self` 三档共用，不是可直接传给 `run_agent.sh` 的协议 prompt 文件。档位语义与派生规则见 `../../spec-driven-dev/guides/review.md`。`cross-agent` 档由 `multi-agent-loop` 合成 `agent-task.md` 后执行；`subagent` / `self` 档直接按本文正文执行单轮审查。三档共用同一份审查项，降档只降低独立性。
 
-使用独立 agent 审查当前测试代码，目标是检查 `Test Scenarios -> Executable Tests` 的翻译是否完整、准确，并找出追溯断链与过度测试问题。
+审查当前测试代码，目标是检查 `Test Scenarios -> Executable Tests` 的翻译是否完整、准确，
+并找出追溯断链与过度测试问题。
 
 ## 输入
 

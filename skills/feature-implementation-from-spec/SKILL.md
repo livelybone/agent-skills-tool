@@ -2,7 +2,7 @@
 name: feature-implementation-from-spec
 description: "把批准后的 TechnicalSpec 和已实现测试落成生产级功能代码：先记录 baseline，再在不改规格语义的前提下完成实现、跑通范围内验证，并产出 DeliveredChange。触发词：实现功能、按 spec 开发、feature implementation、implement from spec。"
 metadata:
-  version: 0.2.0
+  version: 0.2.1
   tags:
     - implementation
     - delivery
@@ -79,9 +79,10 @@ metadata:
 
 7. **审查交付**
    - 审查指令正文使用 `prompts/impl-review.md`，被审查对象是 `DeliveredChange` + 实现代码
-   - 执行器档位取 `StageHandoff.Review Executor`（`cross-agent` / `subagent` / `self`）。无
-     handoff（本 skill 被独立调用）时按 `../spec-driven-dev/guides/review.md` 的「worker
-     独立调用时」自行判断
+   - 有 `StageHandoff` 时，执行器档位取其 `Review Executor`（`cross-agent` / `subagent` /
+     `self`）。无 handoff 时，仅当当前请求或适用的项目级指令明确要求本次或此类审查使用
+     `subagent` / `cross-agent` 才使用对应档位；否则默认 `self`，不得根据 Complexity、Risk
+     或平台能力自行提档。具体规则见 `../spec-driven-dev/guides/review.md` 的「worker 独立调用时」
    - 三档共用同一份审查 prompt，降档只降低独立性，不减少审查项。`cross-agent` 档按
      `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义——**此时本 skill 就是该协议里的 controller**，被拉起的 runner 子进程是 agent；协议加在 controller 头上的义务（每轮写 `agent-judgment.md`、有真 Major 必须启动验证轮、不得写 runner 独占的 `agent-status.txt`）全部由本 skill 承担；`subagent` / `self` 档
      只跑单轮，逐条裁决后修复即收敛
@@ -158,7 +159,8 @@ Golden examples：见 `references/golden-examples.md`
 - [ ] 每个相关模型锚点都在 `Upstream Coverage Matrix` 中被覆盖，并保留精确的 `Scenario ID`（或显式 `N/A`）与 `spec-ref`；若 `NOT APPLICABLE`，也必须写明对应的 `spec-ref`
 - [ ] 本次相关验证命令（typecheck / lint / build 等）已运行且全部通过；任一失败阻止 `Delivered`
 - [ ] 若遇到 spec / test / model 语义冲突，已停止并显式阻塞，而不是自行猜测
-- [ ] 已按 `StageHandoff.Review Executor` 档位执行步骤 7 审查并逐条裁决 findings；档位低于 handoff 值时已写降级原因
+- [ ] 已按 handoff 或独立调用显式指定的档位执行；两者均未指定时默认 `self`；步骤 7 findings
+      已逐条裁决，发生降档时已写明原因
 - [ ] 审查发现指向测试 / spec / 模型语义时已停在 `blocked-upstream` + `Upstream Blocker`，未弱化测试或改写 spec 换取审查通过
 
 ## 验证方式
@@ -182,6 +184,9 @@ Golden examples：见 `references/golden-examples.md`
 - 不负责以“改测试”替代实现，或以“改 spec”掩盖实现问题
 
 ## 覆盖声明
+
+**v0.2.1**：worker 独立调用且未明确指定 `subagent` / `cross-agent` 时，步骤 7 默认使用
+`self`；默认自审仍执行完整审查 prompt、findings 裁决与修复。
 
 **v0.2.0**：新增步骤 7「审查交付」，审查 prompt 由 `spec-driven-dev` 迁入本 skill 的 `prompts/impl-review.md`（原步骤 7 的"触发独立审查最小条件"随之删除）；执行器档位取 `StageHandoff.Review Executor`。跨阶段回退统一改为 `blocked-upstream` + `Upstream Blocker`，本 skill 不再自行调用上游 skill。
 

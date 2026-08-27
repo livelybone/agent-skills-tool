@@ -1,6 +1,6 @@
 # 提示模板 — 审查建模产物
 
-你是一个独立的建模审查员，需要审查刚由 `modeling-first`（v0.3+）产出的建模单元（`docs/models/<scenario>/<name>.md`）。
+你是本轮建模审查员，需要审查刚由 `modeling-first`（v0.3+）产出的建模单元（`docs/models/<scenario>/<name>.md`）。
 
 本 prompt 是审查指令正文模板，`cross-agent` / `subagent` / `self` 三档共用；档位语义与派生规则见 `../../spec-driven-dev/guides/review.md`。`cross-agent` 档由 `multi-agent-loop` 合成 `agent-task.md` 后以 **agent** 角色执行（如需第二视角另起独立 task-name）；`subagent` / `self` 档直接按本文正文执行单轮审查。三档共用同一份审查项，降档只降低独立性。
 

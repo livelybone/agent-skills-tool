@@ -35,8 +35,10 @@
    - 场景是否引入了 `TechnicalSpec` 或 `Upstream Models` 未声明的新行为？若有，应先回修上游文档，而不是直接写测试
 
 9. **Scenario Review**
-    - 是否已按 `StageHandoff.Review Executor` 档位（独立调用无 handoff 时按 `SKILL.md` 步骤 3 自行判断的档位）完成场景审查，检查主流程、失败路径、危险边界和 expansion pass 补充场景？
-    - `[CRITICAL]` 和测试类型标记是否经独立审查后仍成立？
+    - 是否已按 handoff 或独立调用显式指定的档位完成场景审查？两者均未指定时是否按
+      `SKILL.md` 步骤 3 使用 `self`？是否检查了主流程、失败路径、危险边界和 expansion pass
+      补充场景？
+    - `[CRITICAL]` 和测试类型标记是否经审查后仍成立？
     - 每个场景的 `upstream-ref` 是否真实、必要，且没有伪造引用或应写 `N/A + 具体理由` 却被省略？
     - 若审查发现会改变测试边界的问题（spec 语义缺口），是否已停在 `blocked-upstream` 并写出 `Upstream Blocker: tech-spec + <reason>`？**不得自行回退到 `tech-spec-writing`**——跨阶段回退由编排层执行
 
@@ -71,7 +73,7 @@
 - 关键失败路径已覆盖，且不是只复述 spec 中已经列出的示例
 - 若存在状态变化，关键合法/非法转换已覆盖
 - 若 `Upstream Models` 非 `N/A`，关键不变量、派生关系或关系约束已转成场景
-- 场景审查已按派发档位完成，且 findings 已被裁决
+- 场景审查已按选定档位完成，且 findings 已被裁决
 - 若存在可测试的非功能约束，已覆盖对应场景
 - 明显的 overtest 候选已删除
 

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- modeling-first v0.4.1 and tech-spec-writing / test-design-and-implementation / feature-implementation-from-spec v0.2.1: default standalone worker reviews to `self` unless the request or applicable project instructions explicitly select `subagent` / `cross-agent`; preserve `StageHandoff` precedence and the full review prompt, finding disposition, and repair obligations
 - spec-driven-dev v4.3.0: require explicit execution intent; separate Auto interaction from Adaptive/Strict assurance; classify Complexity and Risk independently; force Test/Implementation Review for High Risk work; add input-signature-based stage reuse without duplicating multi-agent-loop round rules
 - spec-driven-dev: add「审查纪律」to all 6 cross-agent review prompts + controller rule in `guides/review.md` — reviewers must anchor Critical/Major findings to input materials, unanchorable suggestions demoted to `[Info]`, review-triggered fixes must not expand scope beyond baseline
 - `skills/GEMINI.md` v1.4.0: add「八、性能规范」— path-semantics separation (audit replay vs hot-path reads), complexity-vs-data-growth review, profile-before-optimize, cache invalidation rules, complexity-invariant regression tests; distilled from an O(N²) projection-rebuild incident in backtest hot loop

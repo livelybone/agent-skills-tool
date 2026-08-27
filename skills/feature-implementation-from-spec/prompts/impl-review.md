@@ -1,6 +1,7 @@
 # 提示模板 — 审查 DeliveredChange + 实现代码
 
-你是一个独立的实现审查员，需要在 `feature-implementation-from-spec` 宣告 `Status = Delivered` 后，对 **DeliveredChange + 实现代码** 做独立第二视角审查。
+你是本轮实现审查员，需要在 `feature-implementation-from-spec` 宣告 `Status = Delivered` 后，
+对 **DeliveredChange + 实现代码** 做当前执行器档位对应的审查。
 
 本 prompt 是审查指令正文模板，`cross-agent` / `subagent` / `self` 三档共用；档位语义与派生规则见 `../../spec-driven-dev/guides/review.md`。`cross-agent` 档由 `multi-agent-loop` 合成 `agent-task.md` 后以 **agent** 角色执行（如需第二视角另起独立 task-name）；`subagent` / `self` 档直接按本文正文执行单轮审查。三档共用同一份审查项，降档只降低独立性。
 

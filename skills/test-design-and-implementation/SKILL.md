@@ -2,7 +2,7 @@
 name: test-design-and-implementation
 description: "把 TechnicalSpec 转成可执行测试：先生成人类可读场景，再实现测试代码，覆盖主流程、关键规则和危险边界，不负责功能代码开发或 CI 门禁。触发词：设计测试、实现测试、写测试、test design、test implementation。"
 metadata:
-  version: 0.2.0
+  version: 0.2.1
   tags:
     - testing
     - scenario-design
@@ -66,9 +66,11 @@ metadata:
 
 3. **审查测试场景**
     - 审查指令正文使用 `prompts/scenario-review.md`，被审查对象是当前场景列表
-    - 执行器档位取 `StageHandoff.Review Executor`（`cross-agent` / `subagent` / `self`）。无
-      handoff（本 skill 被独立调用）时按 `../spec-driven-dev/guides/review.md` 的「worker
-      独立调用时」自行判断。本步骤与步骤 7 使用**同一档位**
+    - 有 `StageHandoff` 时，执行器档位取其 `Review Executor`（`cross-agent` / `subagent` /
+      `self`）。无 handoff 时，仅当当前请求或适用的项目级指令明确要求本次或此类审查使用
+      `subagent` / `cross-agent` 才使用对应档位；否则默认 `self`，不得根据 Complexity、Risk
+      或平台能力自行提档。具体规则见 `../spec-driven-dev/guides/review.md` 的「worker 独立调用时」。
+      本步骤与步骤 7 使用**同一档位**
     - 三档共用同一份审查 prompt，降档只降低独立性，不减少审查项。`cross-agent` 档按
       `multi-agent-loop` 协议执行，轮次与收敛完全由该 skill 定义——**此时本 skill 就是该协议里的 controller**，被拉起的 runner 子进程是 agent；协议加在 controller 头上的义务（每轮写 `agent-judgment.md`、有真 Major 必须启动验证轮、不得写 runner 独占的 `agent-status.txt`）全部由本 skill 承担；`subagent` / `self` 档
       只跑单轮，逐条裁决后修复即收敛
@@ -114,9 +116,9 @@ metadata:
 
 7. **审查测试代码**
     - 审查指令正文使用 `prompts/test-review.md`，被审查对象是当前测试文件
-    - 执行器档位与步骤 3 相同，取自 `StageHandoff.Review Executor`（无 handoff 时按步骤 3 的
-      规则自行判断）；三档共用同一份 prompt、降档只降独立性、`subagent` / `self` 档单轮收敛，
-      均同步骤 3。档位派生与降档规则的真源是 `../spec-driven-dev/guides/review.md`
+    - 执行器档位与步骤 3 相同；三档共用同一份 prompt、降档只降独立性、`subagent` /
+      `self` 档单轮收敛，均同步骤 3。档位选择与降档规则的真源是
+      `../spec-driven-dev/guides/review.md`
     - 审查目标是检查 `Test Scenarios -> Executable Tests` 的翻译是否完整、准确，并识别追溯断链、缺测、断言不完整、越界测试和 overtest
     - 必查项：每个测试的 `@scenario`、`@spec-ref`、`@upstream` 三元组是否存在且合法；是否与对应场景一致；每个场景是否都有对应测试；`[CRITICAL]` 场景的关键断言是否完整；测试是否越出场景边界；是否存在实现细节耦合或低价值冗余
     - 若发现问题会改变场景边界：回到步骤 2 修订场景，并重新执行步骤 3 场景审查
@@ -217,7 +219,8 @@ Golden examples：见 `references/golden-examples.md`
 - [ ] 若 `Interfaces` 中存在外部契约、权限或错误语义，至少有一个 `[CONTRACT]` 场景
 - [ ] 若 `Non-Functional Constraints` 中存在可测试行为，相应场景已覆盖
 - [ ] 若 `Upstream Models` 非 `N/A`，其中关键不变量、派生关系或关系约束已有对应场景
-- [ ] 已按 `StageHandoff.Review Executor` 档位完成场景审查，findings 已裁决
+- [ ] 已按 handoff 或独立调用显式指定的档位执行；两者均未指定时默认 `self`；场景审查
+      findings 已裁决
 - [ ] 每个保留场景都有 `Scenario ID` 和 `spec-ref`
 - [ ] 每个保留场景都有合法的 `upstream-ref`，或显式写出 `N/A + 具体理由`
 - [ ] 每个保留场景都已落实为可执行测试，或当前产物明确处于 `Blocked` 分支
@@ -255,6 +258,9 @@ Golden examples：见 `references/golden-examples.md`
 - 不负责为了通过测试而修改 `TechnicalSpec` 语义
 
 ## 覆盖声明
+
+**v0.2.1**：worker 独立调用且未明确指定 `subagent` / `cross-agent` 时，步骤 3 / 7 默认使用
+`self`；两次默认自审仍分别执行完整 prompt、findings 裁决与修复。
 
 **v0.2.0**：步骤 3 / 7 的两项审查改为按 `StageHandoff.Review Executor` 档位执行（`cross-agent` / `subagent` / `self` 三档共用同一份 prompt），两次审查合并登记为一条 `StageResult`；危险边界检查引入**作用域**限定（副作用 `Rule` + 有输入约束的 `Interface`），过滤步骤改为追溯判据只筛候选、风险判断决定删除的两步法；跨阶段回退统一改为 `blocked-upstream` + `Upstream Blocker`。
 
