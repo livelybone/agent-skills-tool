@@ -61,7 +61,9 @@ Strict、实际不是的 workflow。
 
 1. 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh` 对**持久矩阵文件** `docs/coverage/<scenario>/<name>.md` 做机械校验（多单元场景按 `guides/upstream-coverage.md` 分别执行）。校验对象是持久矩阵，不是 `DeliveredChange` 里的增量视图章节。
 2. 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh --checkpoint <path>`，确认每个内容 stage（Clarification 除外）都有对应 `Review Results` 且档位合法，且每条 `Review Result` 路径指向的文件真实存在且非空（相对路径以 `--repo-root` 为基准，默认当前目录，仓库根之外运行时须显式传）。
-3. 汇总当前状态、各阶段 Review Executor 档位与降档理由、blockers / unfinished items / residual risks，以及下一次会话如何从 checkpoint 续接。
+3. 按 [交付规则](../guides/delivery.md) 核对最终代码评审与业务验收，运行 `check-delivery.mjs`。
+   评审或验收失败，给出建议回退阶段和依据，保留人工确认。缺证只补证，无法补齐时报告阻塞。
+4. 汇总当前状态、各阶段 Review Executor 档位与降档理由、blockers / unfinished items / residual risks，以及下一次会话如何从 checkpoint 续接。
 
 失败回退：
 

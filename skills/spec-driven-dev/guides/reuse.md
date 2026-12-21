@@ -87,4 +87,6 @@
 ```
 
 Decision Log 同步记录复用依据、Review 是否复用及下一 stale 阶段。最终仍运行
-`check-plan-structure.sh`、`check-upstream-coverage.sh` 与 `check-review-results.sh`。
+适用的 `check-plan-structure.sh`、`check-upstream-coverage.sh` 与 `check-review-results.sh`，
+再按 [交付规则](delivery.md) 运行 `check-delivery.mjs`。不得复用旧目标的最终结论，
+也不得在续接、模块切换或重算签名时清空同一基线的 `Rework History`。

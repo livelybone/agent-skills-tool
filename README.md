@@ -32,6 +32,11 @@ agent-skills-tool -r my-skill /path/to/project
 
 传入的路径（或 `--subdir` 指向的目录）根部若没有 `SKILL.md`，工具会扫描其一层子目录，把每个含 `SKILL.md` 的子目录都当作一个 skill 安装。冲突处理与单个安装相同（`--force`、`--merge` 会作用到批量中的每一个）。
 
+单独安装 [spec-driven-dev](skills/spec-driven-dev/SKILL.md) 时，第 10 步还需要同级的
+[code-review](skills/code-review/SKILL.md) 和 [validation](skills/validation/SKILL.md)。
+两者也可独立做代码评审与业务验收。[交付规则](skills/spec-driven-dev/guides/delivery.md)
+说明了如何核对版本、处理缺证和恢复返工。只有可选的重复扫描依赖本地 jscpd 4 或 5。
+
 ### 冲突处理
 
 - `--force` 覆盖已有目录

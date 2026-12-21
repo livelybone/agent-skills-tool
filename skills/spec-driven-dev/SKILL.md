@@ -2,7 +2,7 @@
 name: spec-driven-dev
 description: 规范驱动开发编排器。仅在用户明确要求执行 spec-driven-dev，或将 `--auto` / `--strict` 作为执行指令时触发；讨论、解释、诊断、比较或仅提及名称不触发。
 metadata:
-  version: 5.1.0
+  version: 5.2.0
   tags:
     - ai-workflow
     - spec-driven
@@ -42,8 +42,8 @@ metadata:
 6. 调用 `modeling-first`，或走已批准的 modeling exemption。
 7. 为内容阶段写 `StageHandoff`，其中 `Review Executor` 按 `guides/review.md` 派生；若 `Worker Execution Policy = subagent-allowed`，通过宿主 subagent / Task 启动对应 Stage Worker，否则只在 workflow 明确允许 inline 时由 Orchestrator 执行。
 8. 收集 `StageResult`，把其中的审查档位与路径抄进 `WorkflowCheckpoint.Review Results`，更新 `DecisionLog`。
-9. `StageResult.Status = blocked-upstream` 时按 `Upstream Blocker` 回退，不在当前阶段就地修复。
-10. gate 通过后进入下一阶段；最终运行机械校验并输出 summary。
+9. `StageResult.Status = blocked-upstream` 时按 `Upstream Blocker` 和 [返工规则](guides/delivery.md) 回退，不在当前阶段就地修复。
+10. 最终运行机械校验，分别核实代码评审和业务验收。按 [交付规则](guides/delivery.md) 判定完成、定向返工或阻塞。
 
 ## 架构设计
 
@@ -57,7 +57,7 @@ metadata:
 | Worker Skill | 内容阶段的语义、模板、质量门槛和**产物审查** | 相邻 worker skill |
 | Review Prompt | 编排层自有审查（豁免 / Plan）的清单和输出要求 | `prompts/*.md` |
 | Template | 编排产物字段格式 | `templates/*.md` |
-| Script | 可机械验证的 gate | `scripts/*.sh` |
+| Script | 可机械验证的 gate | `scripts/*.sh`、`scripts/check-delivery.mjs` |
 
 负向边界：`prompts/` 不决定是否启动 Review 或推进下一阶段；`templates/` 不定义流程语义或 worker 内容语义；`scripts/` 不替代 orchestrator judgment 或 worker 规则。
 
@@ -157,7 +157,7 @@ Scope 与 Risk 必须从需求事实派生，不作为调用方随意选择的�
 | 7 | `tech-spec` | `[Stage Worker]: Tech Spec` | Stage Worker | `tech-spec-writing` | `<module>/tech-spec` | `<module>/tech-spec` | worker 内部（`tech-spec-writing/prompts/spec-review.md`） |
 | 8 | `test-design-and-implementation` | `[Stage Worker]: Test Design And Implementation` | Stage Worker | `test-design-and-implementation` | `<module>/test-design-and-implementation` | `<module>/test-design-and-implementation` | worker 内部（场景审查 + 测试代码审查） |
 | 9 | `feature-implementation` | `[Stage Worker]: Feature Implementation` | Stage Worker | `feature-implementation-from-spec` | `<module>/feature-implementation` | `<module>/feature-implementation` | worker 内部（`feature-implementation-from-spec/prompts/impl-review.md`） |
-| 10 | `verification` / `epic-summary` | `[Orchestrator]: Workflow Verification And Summary` | Orchestrator | N/A | N/A | N/A | N/A |
+| 10 | `verification` / `epic-summary` | `[Orchestrator]: Workflow Verification And Summary` | Orchestrator | `code-review` + `validation` | N/A | N/A | 跨阶段交付结论，登记在 Artifact Index 和 Decision Log |
 
 三个条件步骤：步骤 4 只在走建模豁免时执行（走实际建模时由 `modeling-first` 内部审查
 替代）；步骤 5 / 6 只在 Scope = Epic 时执行。非 Epic + 实际建模的常规路径是 7 步。
@@ -175,6 +175,7 @@ Epic 在 Plan 之后按模块重复步骤 7-9。审查执行细节、Review Exec
 | `StageResult` | 是；内容阶段和 Epic Plan 需要 | `.spec-driven-dev/<run>/<module>/<stage-key>/stage-result.md` |
 | `WorkflowCheckpoint` | 是；每个阶段完成后必须更新 | `.spec-driven-dev/<run>/<module>/checkpoint.md` |
 | `DecisionLog` | 是；追加写入日志文件，不是每条一个文件 | `.spec-driven-dev/<run>/<module>/decision-log.md` |
+| 交付记录 | 第 10 步每次保留一份，见 [交付规则](guides/delivery.md) | 主检查点旁的 `verification/<决策序号>.json` |
 
 `<run>` 在 Epic 场景使用 Epic name，非 Epic 固定为 `single`。`<module>` 与 `<stage-key>` 按 Stage Registry 取值。`Stage Results`、`Review Results`、`Artifact Index` 与 `DecisionLog.当前阶段` 的索引 key 统一写成 `<module>/<stage-key>`。
 
@@ -207,11 +208,23 @@ stale；最终机械校验不因复用而跳过。
 skill 不复制轮次规则。
 
 **上游回退**：`StageResult.Status = blocked-upstream` 时，Orchestrator 按 `Upstream Blocker`
-指向的 stage 回退，使该阶段及其下游 stale，不在当前阶段就地修复。合法回退目标见
-`guides/review.md`。
+指向的 stage 回退，使该阶段及受影响的下游 stale，不在当前阶段就地修复。合法回退目标见
+`guides/review.md`。自动跨阶段回退前先检查并记录主检查点的 `Rework History`，遵守下方返工限制。
 
 非法状态：`StageResult.Status = done` 后，`Next Action` 不得直接指向下一 content
 worker；必须先把审查字段抄进 `WorkflowCheckpoint.Review Results`。
+
+### 交付判定与返工
+
+在 Intake / 澄清时按 [交付规则](guides/delivery.md) 从用户目标固定 `Acceptance Signals`，
+恢复同一基线时保留编号与 `Rework History`。步骤 10 先核对既有机械校验，再用 `code-review`
+检查实际交付差异、用 `validation` 独立对照用户场景。前者可复用等价的步骤 9 证据。
+部署、真实账户及独立执行者均沿用现有权限。不能用测试通过代替实际目标证据。
+
+- 两项均为 PASS 才能收口。出现已证实的阻断缺陷按最早根因回到步骤 2 / 3 / 5 / 7 / 8 / 9。
+- 只有缺证时为 UNKNOWN，先补证，无法获取则阻塞。禁止盲修、跳过必验项或宣布完成。
+- 同一需求基线最多自动跨阶段返工两次。相同失败没有新证据时提前停，恢复会话或切换模块不重置。
+  Standard 保留人工 gate，Auto 不跨越升级边界。阶段内 `multi-agent-loop` 的收敛规则保持独立。
 
 ### 不可跳过校验
 
@@ -223,6 +236,7 @@ worker；必须先把审查字段抄进 `WorkflowCheckpoint.Review Results`。
 - High Risk 模块的 test / implementation 阶段派生为 `cross-agent`；该条可因缺少授权按 `guides/review.md` 逐级降档（`manual-only` → `subagent`，再叠加 `orchestrator-only` → `self`），但每一次降档都必须在 `StageResult.Review Downgrade Reason` 留痕。
 - Epic Plan Review 不可降档。
 - 复用阶段仍必须通过最终机械校验；输入签名不匹配时不得复用。
+- 按 [交付规则](guides/delivery.md) 执行 `node "$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-delivery.mjs" "$checkpoint" "$report" "$current_target"`，非零退出不得标记完成。
 
 ### 补充文件
 
@@ -235,7 +249,8 @@ worker；必须先把审查字段抄进 `WorkflowCheckpoint.Review Results`。
 
 workflow 完成意味着：澄清已按需完成，建模或豁免已就绪，规格/测试/实现按序完成或被
 有效复用，每个内容阶段都有 `StageHandoff`、`StageResult` 和合法档位的审查记录，
-checkpoint 与机械校验通过，最终状态可由 `DeliveredChange` 和 summary 说明。
+checkpoint 与机械校验通过，同一交付目标的代码评审和全部必验场景通过，人工确认已满足。
+summary 分开列机械校验、评审、业务验收、已用返工次数、证据路径、未验项和续接动作。
 
 ## 引用资料
 
@@ -247,8 +262,10 @@ checkpoint 与机械校验通过，最终状态可由 `DeliveredChange` 和 summ
 - `guides/complexity.md` — 复杂度分级与 Review Executor 档位输入
 - `guides/risk.md` — 独立风险分级与 High Risk 档位强制
 - `guides/reuse.md` — 阶段输入签名、复用与失效传播
+- `guides/delivery.md` — 第 10 步的证据格式、补证、根因路由和返工上限
 - `guides/review.md` — **Review Executor 三档的唯一真源**：职责划分、派生规则、降档、上游回退、StageResult 审查字段契约。四个内容 worker skill 也引用本文件
 - `guides/upstream-ref.md` / `guides/upstream-coverage.md` — 上游追溯规则
 - `prompts/exemption-review.md` / `prompts/plan-review.md` — 编排层自有审查 prompt（内容阶段的审查 prompt 已移入各 worker skill）
 - `templates/*.md` — 编排产物模板
 - `scripts/*.sh` — 机械校验脚本（`check-*.sh`）+ 工作目录初始化（`ensure-workdir-exclude.sh`）
+- `scripts/check-delivery.mjs` — 用 Node.js 18+ 核对交付记录与下一步。完整流程需同时安装 `code-review` 和 `validation`

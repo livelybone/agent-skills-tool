@@ -1,213 +1,90 @@
 ---
 name: code-review
-description: "工程级代码审查：脚本检测克隆 + LLM 精筛意图级重复与抽象建议。触发词：review, code review, 代码审查, 重复检测"
+description: 评审代码、PR、MR、提交或本地改动，找出有证据的逻辑错误、回归和测试盲区。也可按需检查重复与结构。适用于 code review、复审、只读检查，不代替业务验收。
 metadata:
-  version: 0.1.0
-  tags: [review, quality, duplication, refactoring]
+  version: 0.2.0
+  tags: [review, correctness, regression, duplication]
 ---
 
-# Code Review
+# 代码评审
 
-脚本收数据 + LLM 做判断的两阶段代码审查。
+先回答两个问题。**哪条约束被这次改动破坏了？用什么输入能观察到后果？**
+以用户给的范围和评审格式为准。只评审，不修代码、不切分支、不派工、不发布评论。
+默认在对话中报告。指定归档、增量复审或追加报告时，遵守原有边界，保留前轮证据。
 
-**核心问题**：AI 生成的代码容易在多处分别实现同一逻辑（不存在 import 关系，靠引用分析发现不了），且随着迭代逐渐积累抽象缺失、职责混乱等问题。
+## 1. 固定对象
 
-## 适用场景
+记录仓库、基线、目标版本、范围及排除项。先找原需求、验收条件和现有调用契约，再读修改。
+普通评审无需补做规格文档。用户只要重复分析时直接看第 4 节，仅对该维度下结论。
 
-- 开发完成后对改动做 review（`--scope=diff`）
-- 定期全工程扫描，发现积累的技术债（`--scope=full`）
-- 怀疑项目中存在大量重复逻辑，需要量化评估
-- 重构前摸底：找出应该抽取的公共模块
+- **指定 MR、提交或归档**。锁定实际 base/head 或归档版本。用 `git diff --find-renames BASE...HEAD`
+  看分支增量，明确指定两端快照时用 `git diff BASE HEAD`。读取对应版本的内容，不能混入工作区。
+  没有基线时可以审目标本身，但要标出无法判定引入时间的项。
+- **本地未提交改动**。从仓库根核对以下四项，包含删除、重命名和未跟踪文件。分别检查暂存与未暂存
+  差异，再按交付目标核对最终组合。两层可能互相抵消。只审暂存时用 `git show :路径` 看索引。
+  分支加本地一起审时，再并入上述分支增量。只读限制下设置 `GIT_OPTIONAL_LOCKS=0`。
 
-## 必须材料
-
-- Node.js 16+（运行 jscpd）
-- jscpd：全局安装或通过 npx 自动调用（`npm install -g jscpd` 可选）
-- Git 仓库（diff 模式需要）
-
-## 执行步骤
-
-### Phase 1: 脚本收集（确定性）
-
-运行克隆检测脚本：
-
-```bash
-# 全工程扫描
-bash scripts/detect-clones.sh --scope=full
-
-# 扫描全工程，但只展示涉及当前分支改动文件的克隆
-bash scripts/detect-clones.sh --scope=diff --base=main
-
-# 自定义阈值（更宽松，抓更多疑似）
-bash scripts/detect-clones.sh --scope=full --min-lines=3 --min-tokens=30
+```sh
+git status --short --untracked-files=all
+git diff --cached --find-renames
+git diff --find-renames
+git ls-files --others --exclude-standard -z
 ```
 
-脚本输出 JSON 报告到 `.code-review/clones-report.json`。
+- **复审**。核对新版本，重放上轮反例，逐项标已解决、仍存在或未验证。限定范围时只追相关变化。
+- 仅阅读范围内的新文件和必要的上下游。忽略凭据和无关个人文件，不执行不受信任的仓库脚本。
+  缺失 ref、子模块内容不可见或中途版本变动时，标明受影响部分，禁止把空输出当作通过。
 
-### Phase 2: LLM 精筛（判断力）
+## 2. 验证行为
 
-读取 Phase 1 的 JSON 报告，执行以下分析：
+按风险逐项核对，先找会改变结果的错误，再看结构。
 
-1. **确认/排除克隆**
-   - 读取报告中的每组克隆
-   - 读对应源码，判断是否为真正的重复（排除：测试数据、配置模板、协议约定的重复结构）
-   - 对真正的重复标记优先级（按克隆行数 × 出现次数排序）
+1. 从真实入口沿调用链跟到返回值、持久化或用户可见状态。列出关键不变量，对照改前与改后。
+   检查边界等号、空值与零、单位与精度、作用域与所有权。跨仓改动核对实际消费方和兼容版本。
+2. 对有状态操作追踪失败、重试、并发、取消和恢复。检查错误是否被吞、数据能否串用、
+   权限与敏感信息边界、注入与输出转义，以及高频路径是否引入随数据量增长的工作。
+   说明实际检查范围，不宣称完成全面安全审计或性能测量。
+3. 对每个疑似问题构造最小反例和相邻正常对照，主动找能否定它的上游校验、配置或不可达条件。
+   优先在获准的环境执行最小测试。也可用可逐行推导的静态证据，必须区分推导和实跑。
+4. 反问测试能否抓住一个合理的错误实现。例如规则是“满 N 件”，只测 N+1 会漏掉 `>` 与 `>=` 的差别。
+   检查断言、独立预期、mock 边界和被跳过的分支。覆盖率与 CI 结果不能单独证明正确。
+5. 有模型时核对实体、状态和派生关系。已有 `DeliveredChange` 时结合
+   `feature-implementation-from-spec/prompts/impl-review.md` 查交付、规格与测试是否一致。
+   在 `spec-driven-dev` 里沿用既定审查档位和追溯校验，只补缺失部分，不重启阶段或额外派生代理。
 
-2. **补漏意图级重复**（jscpd 抓不到的）
-   - 以 Phase 1 报告中涉及的文件为起点，扩展到相关模块，按模块分批阅读
-   - 重点关注：
-     - 同一逻辑不同写法（手写 vs 库调用 vs 模板字符串）
-     - 相似的错误处理/重试/校验模式
-     - 可以合并的相似函数（参数略有不同）
-   - 参考 `references/review-guide.md` 中的检测模式清单
+## 3. 裁决与输出
 
-3. **设计质量检查**
-   - 若无必要勿增实体：每个新增 prop/参数/配置字段/wrapper 层/抽象层/style override，问"去掉它会 break 什么"
-   - 找到底层规则，派生一切：多个值之间有数学/逻辑关系的（UI、配置、领域参数、API 输入均适用），只暴露根变量
-   - 参考 `references/review-guide.md` 中的模式 5、6
-   - **建模对齐检查**：如果变更涉及领域实体/关系/不变量/派生关系，或对现有实体引入状态变化逻辑（与 `modeling-first` skill 触发条件一致），查找对应的建模文件 `docs/models/<scenario>/<name>.md`（`<scenario>` ∈ `domain` / `ui` / `components` / `process` / `state-machine`；basename 由建模单元决定，不固定为 `model.md`）；若存在，确认实现未偏离模型；若不存在但本应存在，记录为 Major 并建议补建模。**注意**：若本次 review 是在 `spec-driven-dev` 流程的 Workflow Verification 阶段（步骤 10）中被调用，跳过 ref 存在性验证（upstream coverage gate 已覆盖），但仍执行语义对齐验证（实现是否偏离建模文件声明的实体/关系/不变量语义）
+每条发现带 **严重性、文件与行号、依据、触发输入、预期与实际后果、最小修法及复测办法**。
+先报会阻断交付的发现，附上命令和结果，敏感内容脱敏。不要按条数降级或凑数。
 
-4. **抽象与边界**（模块层面：deep / shallow / seam）
+| 级别 | 判据 |
+|---|---|
+| Critical | 可达的数据损坏、越权、重大错误结果或核心路径不可用 |
+| Major | 已证实的范围内行为回归、契约违反或必需测试约束失效 |
+| Info | 无阻断影响的建议、排除后的疑点。范围外发现单列，不推动返工 |
 
-   模式 5/6 检查的是**单值/字段/参数层面**的冗余（一个 prop、一个派生值）。本步骤检查**模块层面**的抽象质量——同一组代码作为一个整体，是 deep 还是 shallow？seam 在挡什么真实变化？这是粒度互补，**不复述模式 5/6**，参考 `references/review-guide.md` 中的"抽象与边界"小节。
+- **FAIL** 有证据成立的范围内阻断项。即使还有未查明项，也保留已确认失败。
+- **UNKNOWN** 没有确认失败，但必查范围或判据缺失。列出缺口和最小补证动作。
+- **PASS** 约定范围均已审、无阻断项。说明实际覆盖、未跑项和残余风险。静态评审通过只对静态范围有效。
 
-   对每个新增/修改的模块（文件、类、函数族、wrapper 层），LLM 顺序回答三个问题：
+只报本次引入或加剧的问题。需求本身矛盾交回澄清，错误断言交回测试，确定性实现错误交回开发。
+评审结论不能替代 `validation` 对用户目标的观察。
 
-   - **Q1：这个模块是 deep 还是 shallow？** 接口复杂度 vs 内部复杂度。Deep = 接口窄、内部干很多事（如 Unix 文件 API）；Shallow = 接口和实现一样复杂，本质是 thin wrapper，不藏复杂度只增认知负担
-   - **Q2：删掉它，复杂度散到 N 个调用方，还是凭空消失？**（deletion test）散到调用方且每个都做几乎一样的事 → deep，保留；凭空消失，调用方不补任何东西 → shallow，删
-   - **Q3：这个 seam 在挡什么真实变化？**（seam justification）说不出真实变化理由 → 抽象债（为"将来可能"造的 seam）；有真实需要变化的理由 → 保留
+## 4. 可选的重复与结构分析
 
-   标记为 HIGH（shallow wrapper 增加无价值认知负担 / seam 无 justification）或 MEDIUM（接口边界设计可优化）。**与建模对齐检查不冲突**：建模对齐看模型语义偏离，本步骤看模块抽象结构，同一模块两类问题分别报告。
+仅在明确要求重复检测或结构分析且允许扫描和写报告时，按
+[结构检查指引](references/review-guide.md) 复核候选。保留意图相同但写法不同的检查，
+核对冗余实体、派生字段、模块边界与复杂度。重复行数本身不构成阻断。
 
-5. **结构性问题扫描**（LLM 在阅读代码时顺带检查，无独立脚本）
-   - 文件/函数是否超长（文件 > 300 行，函数 > 50 行）
-   - 嵌套是否过深（> 3 层）
-   - 是否存在应该提升为共享模块的局部定义（被多文件以不同方式重复实现）
-
-> **Roadmap**: 若 jscpd 对实际项目漏报过多（同一逻辑换变量名/换写法即漏检），考虑引入 AST 归一化比对（ts-morph）或结构化复杂度检测脚本作为 Phase 1 补充。判定标准：在 3 个以上真实项目中，LLM Phase 2 补漏的意图级重复数量持续 > jscpd 检测数量的 2 倍。
-
-### Phase 3: 输出报告与建议
-
-生成结构化 review report，格式见"产物与格式"。
-
-## 产物与格式
-
-### Review Report（输出到 `.code-review/review-report.md`）
-
-```markdown
-# Code Review Report
-
-**Scope**: full / diff (vs main)
-**Date**: YYYY-MM-DD
-**Files scanned**: N
-
-## Summary
-
-| 类别 | 数量 | 严重程度 |
-|------|------|----------|
-| 文本级克隆 (jscpd) | N 组 | 🔴/🟡/🟢 |
-| 意图级重复 (LLM) | N 组 | 🔴/🟡/🟢 |
-| 冗余实体 (模式 5) | N 处 | 🔴/🟡 |
-| 未派生值 (模式 6) | N 处 | 🔴/🟡 |
-| 超长文件/函数 | N 处 | 🟡 |
-| 抽象建议 | N 项 | 🟢 |
-
-## Clones (jscpd detected)
-
-### 1. [HIGH] <描述>
-- **文件 A**: `path/to/file.ts:10-35`
-- **文件 B**: `path/to/other.ts:20-45`
-- **克隆行数**: 25
-- **建议**: 抽取为 `shared/utils/xxx.ts`，统一引用
-
-## Intent Duplicates (LLM detected)
-
-### 1. [MEDIUM] <描述>
-- **位置**: `fileA.ts:fn1`, `fileB.ts:fn2`, `fileC.ts:fn3`
-- **模式**: 三处分别实现了日期格式化，写法不同但意图相同
-- **建议**: 统一使用 dayjs，抽取 `formatDate()` 到 utils
-
-## Design Quality Issues
-
-### 1. [HIGH] <冗余实体 / 未派生值 描述>
-- **位置**: `path/to/component.tsx:ComponentName`
-- **规则**: 模式 5（若无必要勿增实体）/ 模式 6（找到底层规则，派生一切）
-- **问题**: 具体描述
-- **建议**: 具体修复方案
-
-## Structural Issues
-
-### 1. `path/to/large-file.ts` (420 lines)
-- **问题**: 超过 300 行限制
-- **建议**: 按职责拆分为 X、Y、Z 三个模块
-
-## Action Items (by priority)
-
-- [ ] 🔴 HIGH: ...
-- [ ] 🟡 MEDIUM: ...
-- [ ] 🟢 LOW: ...
+```sh
+# 在目标仓库运行，变量指向本 Skill 的安装目录。只看本地时指定 HEAD。
+bash "$CODE_REVIEW_SKILL_DIR/scripts/detect-clones.sh" --scope=diff --base=HEAD
+bash "$CODE_REVIEW_SKILL_DIR/scripts/detect-clones.sh" --scope=diff --base=origin/main
+bash "$CODE_REVIEW_SKILL_DIR/scripts/detect-clones.sh" --scope=full --path=src
 ```
 
-## 质量门槛
-
-> 遵循全局上下文中的"代码质量基础规范"
-
-### 本 skill 特定检查
-
-- [ ] jscpd 脚本成功运行并产出 JSON 报告
-- [ ] 所有 jscpd 标记的克隆经过 LLM 确认/排除，无遗漏
-- [ ] 意图级重复的检测覆盖了所有受影响模块
-- [ ] 模式 5（冗余实体）和模式 6（未派生值）已检查并在报告中体现
-- [ ] 每个问题都有具体的重构建议（不是泛泛的"需要优化"）
-- [ ] Action items 按优先级排序，高优先级项有明确的目标文件和方法
-
-## 验证方式
-
-> 遵循全局上下文中的"验证方式通用流程"
-
-### 本 skill 特定验证
-
-1. 检查 `.code-review/clones-report.json` 是否生成且非空
-2. 检查 `.code-review/review-report.md` 是否覆盖了所有克隆组
-3. 抽查 2-3 个"意图级重复"，确认 LLM 判断合理
-4. 确认 action items 可直接执行（有文件路径、行号、建议的抽取位置）
-
-## 反模式合集
-
-> 本节用 ✗/✓ 对照列出**使用本 skill 时**容易出错的方式。LLM 对反例敏感度高于正例——单纯说"应该 X"不如说"不要 Y，因为 Z"。
-
-✗ **跳过 Phase 1 直接 LLM 读代码做 review**
-为什么错：jscpd 抓的文本级克隆 LLM 边读边数容易漏（尤其是大量小重复）。结构化数据先收集再判断更稳。
-✓ 先跑 `detect-clones.sh`，再以 JSON 报告为 LLM 精筛起点。
-
-✗ **建议写成"需要优化" 不带文件路径行号**
-为什么错：Action item 不可执行 = 等同没写，下游无法跟进。
-✓ 每条带 `path:line` + 具体改动方向（抽到哪个模块、合并到哪个函数、删除哪个 wrapper）。
-
-✗ **所有问题都标 HIGH**
-为什么错：没有优先级 = 没有优先级，用户不知道先改哪个，结果一个不改。
-✓ 按"修复成本 vs 风险"排，HIGH 控制在 ≤ 3 项；其余分流到 MEDIUM/LOW。
-
-✗ **把 OWASP 漏洞 / 性能瓶颈塞进 review 报告**
-为什么错：本 skill 不覆盖这些（见"不覆盖范围"），让用户误以为已覆盖会漏检真正的安全审查。
-✓ 发现这类问题，在 Action items 里标记"建议另起 security-review / profiling"，不冒充自己已审。
-
-✗ **审完不写 `review-report.md`，只口头说几条**
-为什么错：失去 trail，下次重审无法对照"上次哪些问题没修"。
-✓ 始终输出到 `.code-review/review-report.md`，即使只发现 1-2 个问题。
-
-## 不覆盖范围
-
-- 不负责执行重构（只输出建议，人决定改哪些）
-- 不做安全审计（OWASP 等由专门工具覆盖）
-- 不做性能分析（profiling 不在此 skill 范围）
-- 不替代 PR review（此 skill 侧重结构性问题，不审逻辑正确性）
-
-## 覆盖声明
-
-无
-
-## 引用资料
-
-- `scripts/detect-clones.sh` — jscpd 包装脚本
-- `references/review-guide.md` — LLM 精筛与重构建议指引
+依赖 Git、Node.js 18+ 与本地可用的 jscpd。`diff` 按分支、索引、工作树及未跟踪文件的路径并集筛选，
+实际扫描磁盘上的当前内容。仅索引、已删除文件和指定历史快照须另查，不能以此证明其内容覆盖。
+`--path` 限制整个扫描目录。成功后看 `.code-review/clones-report.json` 的 `duplicates`，
+`statistics` 仍是完整扫描口径。无可扫描文件、工具不可用或报告无效时说明限制，不能声称零重复。
+只读时不运行写报告的脚本。需要归档时按约定路径写，未指定路径可用 `.code-review/review-report.md`。

@@ -28,6 +28,9 @@
 - 未配置专用测试框架
 - 通过`tsc --noEmit`（类型检查脚本）强制执行类型安全
 - 通过技能安装和使用进行手动验证
+- 改动 `code-review` 或 `spec-driven-dev` 的脚本时，运行对应的 Node.js 内置测试
+  `node --test skills/code-review/scripts/detect-clones.test.mjs` 或
+  `node --test skills/spec-driven-dev/scripts/check-delivery.test.mjs`。后者同时验证交付指南中的示例。
 - 未显式配置linting
 
 ## 重要的注意事项和非明显模式

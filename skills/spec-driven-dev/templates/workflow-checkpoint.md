@@ -11,6 +11,10 @@
 **Assurance Profile**: `<adaptive | strict>`
 `Assurance Profile` 与 Run Mode 正交；`--auto` 不隐含 `strict`。
 **Requirement Baseline ID**: `<stable requirement artifact/path + digest>`
+**Acceptance Signals**: `<必验编号的 JSON 数组，例如 ["A1","A2"]>`
+**Rework History**: `<自动跨阶段返工的 JSON 数组，仅新基线初始化为 []>`
+以上值正式填写时去除反引号。按 [交付规则](../guides/delivery.md) 在主检查点维护，
+Epic 模块引用主检查点，不另开预算。交付报告路径登记在下方 Artifact Index。
 **Worker Execution Recommendation**: `<subagent-recommended | orchestrator-only-recommended | stage-derived>`
 `Worker Execution Recommendation` 不表示授权；Auto + Adaptive 默认 `stage-derived`。
 **Worker Execution Policy**: `<subagent-allowed | orchestrator-only>`
@@ -65,5 +69,5 @@ key 分别为 `<module>/modeling` 与 `_workflow/plan`。
 - `<summary-2>`
 **Known Blockers**:
 - `none`
-**Next Action**: `<check reuse | route next worker | copy StageResult review fields into Review Results | start orchestrator-owned review (exemption / plan) | roll back to <target-stage> | wait for user>`
+**Next Action**: `<check reuse | route next worker | copy StageResult review fields into Review Results | start orchestrator-owned review (exemption / plan) | check delivery | collect missing evidence | roll back to <target-stage> | wait for user | done>`
 **Updated**: `<ISO-timestamp>`

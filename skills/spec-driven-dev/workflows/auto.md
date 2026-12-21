@@ -57,7 +57,9 @@ Assurance、Complexity 与 Risk 决定。
 
 1. 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh` 对持久矩阵文件 `docs/coverage/<scenario>/<name>.md` 做机械校验。
 2. 运行 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh --checkpoint <path>`，确认每个内容 stage（Clarification 除外）都有对应 `Review Results` 且档位合法，且每条 `Review Result` 路径指向的文件真实存在且非空（相对路径以 `--repo-root` 为基准，默认当前目录，仓库根之外运行时须显式传）。
-3. 输出 workflow summary：阶段清单、各阶段 Review Executor 档位与关键裁决、最终交付物、本次增量在各持久矩阵文件中新增/变更的行、残留风险和 checkpoint 续接方式。
+3. 按 [交付规则](../guides/delivery.md) 核对最终代码评审与业务验收，运行 `check-delivery.mjs`。
+   `rework` 时先核对授权、升级边界并持久记录次数，再按根因回退。`collect` 只补证据，不派修复。
+4. 输出 workflow summary，含阶段清单、各阶段 Review Executor 档位与关键裁决、最终交付物、本次增量在各持久矩阵文件中新增/变更的行、残留风险和 checkpoint 续接方式。
 
 失败分流规则同 `workflows/standard.md` 的 Workflow Verification。
 
@@ -82,6 +84,7 @@ Assurance、Complexity 与 Risk 决定。
 - Review 按 `multi-agent-loop` 自身协议触发循环上限且仍未收敛。
 - 所有 runner 都不可用。
 - 用户明确保留了需要人工确认的 gate。
+- [返工限制](../guides/delivery.md) 已触发，或必要证据、根因或权限无法在授权内补齐。
 
 ## Auto 模式完成补充
 

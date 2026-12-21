@@ -208,8 +208,9 @@ checkpoint 状态，也不知道上游阶段的复用签名。分流规则：
 | `test-design-and-implementation` | `tech-spec` / `modeling` |
 | `feature-implementation` | `test-design-and-implementation` / `tech-spec` / `modeling` |
 
-回退后，被回退阶段及其下游的 `StageResult` 与 `Review Results` 全部失效，按
-`guides/reuse.md` 重新计算输入签名。
+自动跨阶段回退前，主控按 [交付规则](delivery.md) 核对并登记共享返工预算。步骤 10 的交付
+失败由主控按该规则路由，不能用本表扩大 worker 的回退权限。回退后，被回退阶段及受影响
+下游的 `StageResult` 与 `Review Results` 失效，按 `guides/reuse.md` 重新计算输入签名。
 
 ## orchestrator 自有审查的执行
 

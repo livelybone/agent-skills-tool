@@ -120,12 +120,14 @@ Epic 下所有模块实现 artifacts 都必须落在 Epic name 目录下。推�
 
 ## 步骤 10 — Workflow Verification And Summary
 
-完成所有模块后，orchestrator 产出 Epic 级 workflow summary：
+完成所有模块后，主控在 `_workflow` 按 [交付规则](../guides/delivery.md) 检查组合版本。
+核实各模块与跨模块场景，运行 `check-delivery.mjs`。所有模块共用主检查点的返工历史，
+仅重做受影响模块。汇总时逐项说明以下结果。
 
 - 每个模块分别是 `done` / `partially-done` / `blocked`
 - 每个模块的 Upstream Coverage Matrix 是否通过机械校验
 - 每个模块各阶段的 Review Executor 档位、降档理由与关键裁决结果
-- 整个 Epic 是否可以标记 `done`（所有模块 done 且所有 Matrix 通过）、`partially-done`（部分模块完成）还是 `blocked`
+- 整个 Epic 是否可以标记 `done`（所有模块完成，机械校验、组合评审与业务验收均通过）、`partially-done`（部分模块完成）还是 `blocked`
 
 ## Epic 回流规则
 
@@ -157,6 +159,7 @@ Epic workflow 完成时，应满足：
 - 每个模块的 `WorkflowCheckpoint` 已通过 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-review-results.sh`
 - 每个模块涉及建模单元的持久矩阵 `docs/coverage/<scenario>/<name>.md` 已建立或更新，并通过 `$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-upstream-coverage.sh`（多单元按 `guides/upstream-coverage.md` "Epic 多模块场景的调用方式" 分别校验）。Epic 通常是某单元首次建立矩阵的时机，此时必须全量枚举该单元的锚点
 - 每个模块的最终状态都能由 checkpoint 清晰说明
+- 组合交付的评审和所有必验项有同一目标上的通过证据，人工 gate 已满足
 - orchestrator 能输出整个 Epic 当前是 `done`、`partially-done` 还是 `blocked`
 
 ## 模式差异
