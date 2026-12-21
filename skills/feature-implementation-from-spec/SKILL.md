@@ -1,8 +1,8 @@
 ---
 name: feature-implementation-from-spec
-description: "把批准后的 TechnicalSpec 和已实现测试落成生产级功能代码：先记录 baseline，再在不改规格语义的前提下完成实现、跑通范围内验证，并产出 DeliveredChange。触发词：实现功能、按 spec 开发、feature implementation、implement from spec。"
+description: 按已批准的规格与可执行测试实现功能，记录改前基线、最小改动与改后证据。缺少规格或只有诊断、测试、评审请求时不启动实现。
 metadata:
-  version: 0.2.1
+  version: 0.3.0
   tags:
     - implementation
     - delivery
@@ -13,6 +13,12 @@ metadata:
 # Feature Implementation From Spec
 
 把批准后的 `TechnicalSpec` 和已实现测试落成生产级功能代码，并在交付前明确说明哪些能力已经实现、如何验证、是否仍有阻塞。
+
+## 接手前
+
+锁定规格版本、测试版本、目标仓库与工作区，核实本次可写范围。区分用户已有改动与本次改动，
+不清理或覆盖无关文件。独立调用只交付约定实现和验证证据，不重新启动完整开发流程。
+`StageHandoff` 约束审查方式，不授予派工、推送或发布权限。无法按指定方式审查时交还主控处理。
 
 ## 适用场景
 
@@ -46,7 +52,9 @@ metadata:
    - 使用 `references/implementation-checklist.md` 的「实现前」一节做快速自检，确认以上每项均已落地
 
 2. **记录 Baseline Test Run**
-   - 在写实现代码前，先运行当前 spec 范围内的全部测试
+   - 在写实现代码前，先运行当前 spec 范围内的全部测试。固定版本、环境、命令、实际收集数量和跳过项。
+     与上游 Red Run 的场景逐项对照。零用例、依赖错误、未收集或正常对照意外失败时先查原因，
+     不把运行器错误当成功能缺口。缺少任一待实现行为的有效约束时交回测试阶段。
    - 记录失败项，并区分：
      - 属于当前 spec 范围的失败：这是本次必须消除的工作，不算预存在问题
      - 不属于当前 spec 范围的失败：记录为预存在问题，但不要顺手修 unrelated 问题
@@ -64,7 +72,8 @@ metadata:
    - 不允许以硬编码、临时分支或保留 stub 的方式宣称完成
 
 5. **运行范围内验证**
-   - 反复运行本次范围内测试，直到当前 spec 范围内失败全部消除
+   - 用与基线一致的命令和断言复测。确认每项目标从预期失败变为通过，正常对照仍通过，收集数量没有意外减少。
+     仅在改动或新证据支持时重试。相同失败且无新证据时停下定位或报告阻塞。
    - 运行与改动相关的本地验证命令（如 typecheck / lint / build）
    - 确认本次范围内不再残留 stub、`not implemented` 或明显未落地的 spec 能力
 
@@ -103,6 +112,9 @@ metadata:
    - review 的消费入口为 `DeliveredChange` 的 `Spec Completeness Matrix` / `Upstream Coverage Matrix (增量视图)` / `Carried-Forward Rows Rechecked` / `Validation` / `Blockers` 五节；这些节缺失或与实现/测试不对齐时，下游应当拒收并回退
    - CI 的机械校验对象是**持久矩阵** `docs/coverage/<scenario>/<name>.md`，不是 `DeliveredChange` 里的增量视图；增量视图中 `✅` / `⚠️ NOT APPLICABLE` 的行必须已写回对应持久矩阵
    - 若状态为 `Blocked`，明确指出阻塞原因与未完成项，不交付伪完成结果
+
+实现交付记录中的 `Validation` 节记录实际执行的工程检查。用户目标、环境与实际结果交给
+`validation` 单独判定，`Delivered` 本身不能证明业务验收、上线或真实账户可用。
 
 ## 产物与格式
 

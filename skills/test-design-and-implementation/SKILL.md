@@ -1,8 +1,8 @@
 ---
 name: test-design-and-implementation
-description: "把 TechnicalSpec 转成可执行测试：先生成人类可读场景，再实现测试代码，覆盖主流程、关键规则和危险边界，不负责功能代码开发或 CI 门禁。触发词：设计测试、实现测试、写测试、test design、test implementation。"
+description: 按规格设计场景、实现行为测试或为故障补回归测试。按请求停在场景或测试代码，不代改产品行为、配置 CI 或判定业务放行。
 metadata:
-  version: 0.2.1
+  version: 0.3.0
   tags:
     - testing
     - scenario-design
@@ -13,6 +13,18 @@ metadata:
 # Test Design And Implementation
 
 把批准后的 `TechnicalSpec` 转成可执行测试：先产出人类可读场景，再把场景落实为测试代码。
+
+## 先选本次交付物
+
+- **只要场景**。按用户给出的行为和边界，在对话中交付前提、输入、预期、依据、优先级与缺口。不要写文件、建桩或代称测试已通过。
+- **已有行为的专项或回归测试**。用已确认契约或复现样本作依据，沿用项目测试入口。
+  用一个合理的错误实现或改前失败证明断言有区分力。当前已实现的行为可以通过，不为制造红测破坏正确代码。
+  如不能验证区分力就说明。此路径不签发下一开发阶段的就绪结论。
+- **新行为的正式测试交接**。有 `StageHandoff` 或要求按批准规格建立实现前约束时，遵守下方全部要求。
+  禁止派工的执行者不得把审查档位当作派工许可，缺少必要的独立审查时报告阻塞。
+
+预期从独立的规则、固定样例或人工可核算的结果得到，不用被测函数生成预期。
+例如“满 3 件打折”，同时验证 2、3 件和折后金额，检查把 `>=` 写成 `>` 时是否会失败。
 
 ## 适用场景
 
@@ -27,7 +39,7 @@ metadata:
 - 若 `TechnicalSpec` 的 `Upstream Models` 非 `N/A`：列出的全部建模文件
 - 可写入测试文件的项目代码仓库
 - 可解析的测试运行环境（已有测试框架或现有测试约定）
-- 若被测模块文件不存在：允许先创建 implementation stub
+- 若被测模块不存在，只有允许写入该位置时才能创建最小 implementation stub
 
 若 `TechnicalSpec` 仍是 `Blocked`，本 skill 可以产出 `Blocked` 的场景稿以记录当前可见测试边界，但不得继续实现测试或执行 Red Run。
 
@@ -93,7 +105,7 @@ metadata:
    - 本步骤是**净收缩**步骤，不得在此新增场景。发现缺口时回步骤 2 补场景，**补完必须重新执行步骤 3 场景审查**，再回到本步骤
 
 5. **建立 implementation stub（如需要）**
-    - 被测模块文件不存在时，先创建 stub
+    - 只在确有导入需要且写入已获准时创建 stub。只准改测试时优先使用已有公开入口，仍缺入口就报告阻塞，不碰生产文件。
     - stub 只保证 import 可解析和公开签名正确
     - stub 的公开契约必须与当前 spec 一致：导出的函数、类、类型、参数和返回类型都不能先行偏离
     - stub 中不得写任何业务逻辑，函数体统一 `throw new Error('not implemented')`
@@ -126,12 +138,13 @@ metadata:
       `Upstream Blocker: tech-spec + <reason>`
     - 若只是测试翻译质量问题：先修测试并完成 findings 裁决，再进入 Red Run
 
-8. **执行 Red Run**
-    - 即使已经完成场景审查和测试代码审查，Red Run 也不能省略；审查不能替代执行验证
-    - 只在 `Status = Ready for implementation` 时运行
-    - 只运行本次新增或修改的测试
-    - 预期结果：当前 spec 范围内测试全部为红，且失败原因为 `not implemented` 或功能未实现
-    - 若测试意外通过、import 错误或语法错误，先修测试/stub 再重跑
+8. **执行 Red Run，依结果判定就绪**
+    - 场景和测试代码审查完成后，先为每个场景标注预期红或绿，再运行本次新增或修改的测试。审查不能代替执行。
+    - 每项待实现行为都要有对应测试因该能力缺失而失败。已有行为的正常对照应通过。
+      空跑、跳过、导入失败、语法错误、无关环境异常和只断言桩会抛错都不算有效红测。
+    - 出现意外结果，先核对行为是否已实现、断言是否能区分错误、测试是否真正被收集。
+      修正测试自身问题后重跑，不能篡改预期来制造失败。若所有目标已经满足或仍缺有效证据，保留记录并交回调用方。
+    - 只有待实现行为有有效红测且没有未解释的异常时才写 `Ready for implementation`，否则写 `Blocked`。
 
 9. **交棒下游**
     - 把可执行测试套件交给功能实现阶段
@@ -203,7 +216,7 @@ Golden examples：见 `references/golden-examples.md`
 > 本节只陈述 outcome（"完成"的语义）；可核对的清单项见下方 `质量门槛`。
 
 - `Status = Ready for implementation` 时：下游看到场景和测试后，能直接开始功能实现
-- `Status = Blocked` 时：只产出场景稿并明确阻塞原因，不进入测试实现或 Red Run
+- `Status = Blocked` 时说明失败阶段和原因。上游规格阻塞时只出场景稿，执行后才发现的阻塞保留实际测试和运行记录。
 - 仅有 stub、仅验证导出存在、或仅有场景稿而无测试，不算完成
 - 产物不依赖实现细节或私有 helper
 
@@ -232,7 +245,7 @@ Golden examples：见 `references/golden-examples.md`
 - [ ] 已过滤过度测试场景
 - [ ] 测试行为而非内部实现
 - [ ] stub 中无业务逻辑、无硬编码返回值、无条件分支、无真实副作用
-- [ ] `Blocked` 时只产出场景稿，不进入测试实现或 Red Run
+- [ ] 规格阻塞时停在场景，执行受阻时保留证据，不提前签发就绪结论
 - [ ] 审查发现指向 spec 语义缺口时，已停在 `blocked-upstream` 并写出 `Upstream Blocker: tech-spec + <reason>`，未自行改写 spec、未跨阶段自行回退
 - [ ] `Ready for implementation` 时已执行 Red Run，且失败原因符合预期
 
@@ -246,7 +259,7 @@ Golden examples：见 `references/golden-examples.md`
 2. 让阅读者回答：测试在保护哪些业务规则、验收信号和非功能约束？
 3. 让阅读者回答：每个高风险场景分别由哪些测试保护，这些测试的 `@scenario` / `@spec-ref` / `@upstream` 是否能串起完整追溯链？
 4. 若 `Status = Ready for implementation`，运行本次新增测试，确认它们因未实现而失败，而非因测试本身损坏而失败
-5. 若 `Status = Blocked`，确认阻塞原因已被清晰记录，且未进入测试实现或 Red Run
+5. 若 `Status = Blocked`，确认保留阻塞原因、已完成部分和未验证项，未越过阻塞阶段
 6. 若 `Status = blocked-upstream`，确认 `Upstream Blocker` 指明了目标阶段与具体理由，且本阶段没有为绕开该阻塞而改写 spec 或弱化场景
 7. 若 1-6 中任一回答为否，说明场景或测试仍不够清晰
 

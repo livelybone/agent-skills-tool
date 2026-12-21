@@ -1,30 +1,16 @@
 #!/usr/bin/env python3
-"""Compress images using the Tinify API.
-
-Supported formats: AVIF, WebP, JPEG, PNG
-
-Usage:
-    compress.py <input> [<output>]
-    compress.py <input> [<output>] --format <fmt>
-    compress.py <input> [<output>] --api-key <key>
-
-Arguments:
-    input       Path to image file or URL
-    output      Output file path (default: <input>_compressed.<ext>)
-
-Options:
-    --api-key   Tinify API key (compatibility fallback only)
-    --format    Convert to format: avif, webp, jpeg, png (optional)
-"""
+"""Compress selected images using Tinify. Run with --help for arguments."""
 
 import argparse
 import base64
+import http.client
 import os
 import sys
 import urllib.request
 import urllib.error
 import json
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -114,62 +100,45 @@ def build_auth_header(api_key: str) -> str:
     return f"Basic {credentials}"
 
 
-def compress_image(source: str, api_key: str) -> tuple[str, int]:
-    """Upload image or URL to Tinify and return (output_url, compression_count)."""
-    auth = build_auth_header(api_key)
+def send_request(request, api_key: str):
+    # Authentication belongs only on the original Tinify request, never on redirects.
+    request.add_unredirected_header("Authorization", build_auth_header(api_key))
+    try:
+        return urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT)
+    except urllib.error.HTTPError as error:
+        # Service error bodies may echo a private source URL.
+        error.close()
+        sys.exit(f"Tinify request failed (HTTP {error.code})")
+    except (http.client.HTTPException, OSError):
+        sys.exit("Tinify network request failed")
 
-    is_url = source.startswith("http://") or source.startswith("https://")
-    if is_url:
-        payload = json.dumps({"source": {"url": source}}).encode()
-        req = urllib.request.Request(
-            f"{API_BASE}/shrink",
-            data=payload,
-            headers={
-                "Authorization": auth,
-                "Content-Type": "application/json",
-            },
-        )
+
+def compress_image(source: str, api_key: str) -> tuple[str, int]:
+    """Upload the source and accept output locations only on the API origin."""
+    if source.startswith(("http://", "https://")):
+        data = json.dumps({"source": {"url": source}}).encode()
+        mime_type = "application/json"
     else:
         try:
-            with open(source, "rb") as f:
-                data = f.read()
-        except FileNotFoundError:
-            print(f"Error: file not found: {source}", file=sys.stderr)
-            sys.exit(1)
-        except OSError as e:
-            print(f"Error reading file: {e}", file=sys.stderr)
-            sys.exit(1)
-        req = urllib.request.Request(
-            f"{API_BASE}/shrink",
-            data=data,
-            headers={
-                "Authorization": auth,
-                "Content-Type": "application/octet-stream",
-            },
-        )
+            data = Path(source).read_bytes()
+        except OSError:
+            sys.exit("Cannot read input image")
+        if not data:
+            sys.exit("Input image is empty")
+        mime_type = "application/octet-stream"
 
-    try:
-        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
-            output_url = resp.headers.get("Location")
-            if not output_url:
-                print("Error: Tinify response missing Location header", file=sys.stderr)
-                sys.exit(1)
-            compression_count = int(resp.headers.get("Compression-Count", 0))
-            return output_url, compression_count
-    except urllib.error.HTTPError as e:
-        body = e.read().decode()
+    request = urllib.request.Request(
+        f"{API_BASE}/shrink", data=data, headers={"Content-Type": mime_type}
+    )
+    with send_request(request, api_key) as response:
+        location = response.headers.get("Location", "")
+        if not location.startswith(f"{API_BASE}/output/"):
+            sys.exit("Missing or invalid Tinify output location")
         try:
-            err = json.loads(body)
-            print(f"API error ({e.code}): {err.get('message', body)}", file=sys.stderr)
-        except json.JSONDecodeError:
-            print(f"API error ({e.code}): {body}", file=sys.stderr)
-        sys.exit(1)
-    except urllib.error.URLError as e:
-        print(f"Network error: {e.reason}", file=sys.stderr)
-        sys.exit(1)
-    except TimeoutError:
-        print(f"Request timed out after {REQUEST_TIMEOUT}s", file=sys.stderr)
-        sys.exit(1)
+            count = int(response.headers.get("Compression-Count", 0))
+        except ValueError:
+            sys.exit("Invalid Tinify compression count")
+        return location, count
 
 
 def download_output(
@@ -178,47 +147,27 @@ def download_output(
     convert_format: Optional[str] = None,
     with_background: bool = False,
 ) -> bytes:
-    """Download compressed image, optionally converting format."""
-    auth = build_auth_header(api_key)
-
+    """Download the output. A transparent-to-JPEG conversion needs a separate transform."""
+    if not output_url.startswith(f"{API_BASE}/output/"):
+        sys.exit("Invalid Tinify output location")
+    request = urllib.request.Request(output_url)
     if convert_format:
-        convert_body: dict = {"type": f"image/{convert_format}"}
+        options = {"convert": {"type": f"image/{convert_format}"}}
         if with_background:
-            # Required by Tinify when converting transparent formats (PNG/WebP/AVIF) to JPEG
-            convert_body["background"] = {"color": "#ffffff"}
-        payload = json.dumps({"convert": convert_body}).encode()
-        req = urllib.request.Request(
-            output_url,
-            data=payload,
-            headers={
-                "Authorization": auth,
-                "Content-Type": "application/json",
-            },
-            method="POST",
-        )
-    else:
-        req = urllib.request.Request(
-            output_url,
-            headers={"Authorization": auth},
-        )
-
+            options["transform"] = {"background": "#ffffff"}
+        request.data = json.dumps(options).encode()
+        request.add_header("Content-Type", "application/json")
     try:
-        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
-            return resp.read()
-    except urllib.error.HTTPError as e:
-        body = e.read().decode()
-        try:
-            err = json.loads(body)
-            print(f"Download error ({e.code}): {err.get('message', body)}", file=sys.stderr)
-        except json.JSONDecodeError:
-            print(f"Download error ({e.code}): {body}", file=sys.stderr)
-        sys.exit(1)
-    except urllib.error.URLError as e:
-        print(f"Network error during download: {e.reason}", file=sys.stderr)
-        sys.exit(1)
-    except TimeoutError:
-        print(f"Download timed out after {REQUEST_TIMEOUT}s", file=sys.stderr)
-        sys.exit(1)
+        with send_request(request, api_key) as response:
+            content_type = response.headers.get("Content-Type", "").lower().split(";", 1)[0]
+            if content_type and not content_type.startswith("image/") and content_type != "application/octet-stream":
+                sys.exit("Unexpected Tinify output type")
+            data = response.read()
+    except (http.client.HTTPException, OSError):
+        sys.exit("Tinify download failed")
+    if not data:
+        sys.exit("Empty Tinify output")
+    return data
 
 
 def resolve_output_path(
@@ -266,69 +215,69 @@ def needs_background_fill(
     return Path(input_path).suffix.lower() in POTENTIALLY_TRANSPARENT
 
 
-def main():
+def save_image(output: Path, data: bytes) -> None:
+    """Preserve an existing original if writing the replacement fails."""
+    if output.is_symlink():
+        sys.exit("Refusing symlink output")
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+        if output.exists():
+            temporary.chmod(output.stat().st_mode & 0o777)
+        temporary.replace(output)
+    except OSError:
+        sys.exit("Could not save Tinify output")
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def parse_arguments():
     parser = argparse.ArgumentParser(description="Compress images via Tinify API")
     parser.add_argument("input", help="Image file path or URL")
     parser.add_argument("output", nargs="?", help="Output file path")
     parser.add_argument("--api-key", help="Tinify API key (compatibility fallback only)")
-    parser.add_argument(
-        "--format",
-        choices=sorted(SUPPORTED_CONVERT_FORMATS),
-        help="Convert to target format",
-    )
-    args = parser.parse_args()
+    parser.add_argument("--format", choices=sorted(SUPPORTED_CONVERT_FORMATS), help="Target format")
+    return parser.parse_args()
 
+
+def main():
+    args = parse_arguments()
     api_key = resolve_api_key(args.api_key)
     if not api_key:
-        print(
-            "Error: TINIFY_API_KEY not found. Set env var, add to project .env, "
-            "or save to ~/.config/tinify/token",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+        sys.exit("TINIFY_API_KEY missing. Set via environment, project .env or ~/.config/tinify/token.")
 
-    is_url = args.input.startswith("http://") or args.input.startswith("https://")
+    is_url = args.input.startswith(("http://", "https://"))
+    input_size = None
     if not is_url:
-        suffix = Path(args.input).suffix.lower()
-        if suffix not in SUPPORTED_FORMATS:
-            print(
-                f"Unsupported format '{suffix}'. Supported: {', '.join(sorted(SUPPORTED_FORMATS))}",
-                file=sys.stderr,
-            )
-            sys.exit(1)
+        source = Path(args.input)
+        if source.suffix.lower() not in SUPPORTED_FORMATS:
+            sys.exit(f"Unsupported format. Expected one of {', '.join(sorted(SUPPORTED_FORMATS))}")
+        if not source.is_file():
+            sys.exit("Input image not found")
+        try:
+            input_size = source.stat().st_size
+        except OSError:
+            sys.exit("Cannot inspect input image")
+    output = Path(resolve_output_path(args.input, args.output, args.format))
+    if output.is_symlink() or output.is_dir() or not output.parent.is_dir():
+        sys.exit("Invalid output path")
 
     with_bg = needs_background_fill(args.input, args.format, is_url)
     if with_bg:
-        print(
-            "Note: converting to JPEG — transparent areas will be filled with white (#ffffff).",
-            file=sys.stderr,
-        )
-
-    print(f"Compressing: {args.input}")
+        print("Converting to JPEG with white background (#ffffff).", file=sys.stderr)
     output_url, compression_count = compress_image(args.input, api_key)
-    print(f"Compression count this month: {compression_count}")
-
     image_data = download_output(output_url, api_key, args.format, with_background=with_bg)
-
-    output_path = resolve_output_path(args.input, args.output, args.format)
-    try:
-        with open(output_path, "wb") as f:
-            f.write(image_data)
-    except OSError as e:
-        print(f"Error writing output: {e}", file=sys.stderr)
-        sys.exit(1)
-
-    output_size = len(image_data)
-    if not is_url:
-        try:
-            input_size = os.path.getsize(args.input)
-            reduction = (1 - output_size / input_size) * 100
-            print(f"Saved to: {output_path}")
-            print(f"Size: {input_size:,} → {output_size:,} bytes ({reduction:.1f}% reduction)")
-        except OSError:
-            print(f"Saved to: {output_path} ({output_size:,} bytes)")
+    save_image(output, image_data)
+    print(f"Compression count this month: {compression_count}")
+    print(f"Saved to: {output}" if not is_url else "Saved compressed image")
+    if input_size:
+        reduction = (1 - len(image_data) / input_size) * 100
+        print(f"Size: {input_size:,} → {len(image_data):,} bytes ({reduction:.1f}% reduction)")
     else:
-        print(f"Saved to: {output_path} ({output_size:,} bytes)")
+        print(f"Size: {len(image_data):,} bytes")
 
 
 if __name__ == "__main__":

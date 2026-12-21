@@ -1,5 +1,9 @@
 # CI 工作流模板
 
+这里只演示已采用 pnpm 和 GitHub Actions 的项目。先核对工作目录、脚本、依赖版本和额度。
+所有 `test:mutation:changed` 示例均以仓库已有该命令且能正确处理基线、空差异和异常路径为前提。
+不满足时按 [变异配置](stryker-setup.md) 选择已核实的执行范围，不要复制一个不存在的命令。
+
 ## GitHub Actions
 
 ### 检测现有 CI
@@ -17,7 +21,7 @@
 
 在现有测试工作流中，找到测试步骤后追加。
 
-**前提**：确认现有工作流的 `actions/checkout` 步骤使用 `fetch-depth: 0`（完整历史）。如果当前是默认的浅克隆（`fetch-depth: 1`），必须改为 `fetch-depth: 0`，否则 `git diff origin/$BASE_REF...HEAD` 无法正常工作。
+**前提**。需要差异时必须能解析目标与共同基线。可按需抓取对应历史，`fetch-depth: 0` 只是其中一种办法。
 
 ```yaml
       # 追加在现有 test 步骤之后

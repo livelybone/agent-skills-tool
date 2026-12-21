@@ -5,7 +5,8 @@ Assurance、Complexity 与 Risk 决定。
 
 ## 核心语义
 
-- `--auto` 表示自动推进模式，不等待普通人工 gate。
+- `--auto` 表示自动推进模式，不等待普通人工 gate。进入条件只见 [入口路由](../SKILL.md#入口路由)。
+  无论是用户本次指定还是项目按条件选中，自动推进只适用于本次已授权的操作。
 - Auto + Strict 推荐 subagent worker 与 cross-agent review runner；Auto + Adaptive 按阶段
   派生 recommendation，不做全局推荐。Recommendation 不等于 Authorization。
 - 只有当前用户消息或项目级 `AGENTS.md` 明确授权 subagent / delegation / parallel agent work / cross-agent review 时，Auto 才能写入 `Worker Execution Policy = subagent-allowed` 与 `Review Runner Policy = cross-agent-allowed`。

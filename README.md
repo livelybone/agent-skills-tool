@@ -37,6 +37,25 @@ agent-skills-tool -r my-skill /path/to/project
 两者也可独立做代码评审与业务验收。[交付规则](skills/spec-driven-dev/guides/delivery.md)
 说明了如何核对版本、处理缺证和恢复返工。只有可选的重复扫描依赖本地 jscpd 4 或 5。
 
+### 按任务选用技能
+
+[using-superpowers](skills/using-superpowers/SKILL.md) 列出了常见交付目标和对应入口。
+安装器负责复制文件。是否选中技能取决于客户端实际加载的版本、用户请求和项目指令。
+单独诊断用 [debugging](skills/debugging/SKILL.md)，审改动用 [code-review](skills/code-review/SKILL.md)，
+验收用户结果用 [validation](skills/validation/SKILL.md)。只要一个阶段就停在该阶段。
+
+需要自然语言触发完整开发时，可在可信项目指令或 Bot Soul 里写明适用条件，例如
+
+> 用户要求把新功能从设计做到实现验收时，调用 `spec-driven-dev --auto`。
+> 只读咨询、单阶段工作和小修复沿用各自流程。
+
+未配置时需显式要求执行。[自动推进](skills/spec-driven-dev/SKILL.md#入口路由) 不授予派工、
+上传、推送或部署权限。需要独立执行者却缺少许可时会按审查规则降档或报告阻塞。
+
+[figma-export](skills/figma-export/SKILL.md) 仅处理本次选中并成功下载的资源。
+只导出时调用 `export.sh` 的前三个参数。第四个参数会启用外部压缩，只有获准向
+[Tinify](skills/tinify/SKILL.md) 传送对应图片时才提供。两者均由脚本在本机读取所需密钥。
+
 ### 冲突处理
 
 - `--force` 覆盖已有目录

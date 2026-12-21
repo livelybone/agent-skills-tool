@@ -1,10 +1,21 @@
 ---
 name: grill-me
-description: Interview the user relentlessly about a plan or design until reaching shared understanding, resolving each branch of the decision tree. Use when user wants to stress-test a plan, get grilled on their design, or mentions "grill me".
+description: 用户明确要对已有方案做反方追问、压力测试或 grill me 时，一次问一个决定性问题。普通评审或征集点子不进入访谈。
+metadata:
+  version: 1.0.0
 ---
 
-Interview me relentlessly about every aspect of this plan until we reach a shared understanding. Walk down each branch of the design tree, resolving dependencies between decisions one-by-one. For each question, provide your recommended answer.
+# 逐步检验方案
 
-Ask the questions one at a time.
+先复述最关键的假设。可从给定材料或允许读取的代码确认的事实，先自行核实。
+没有具体方案时，第一问只确定要挑战的主张。
 
-If a question can be answered by exploring the codebase, explore the codebase instead.
+1. 优先选择改变后会推翻最多后续决定的一项。给出具体反例或失效条件。
+2. 每轮只问一个能区分选择的问题，然后等回答。可给建议与依据，用户要求先不提示时只提问。
+3. 根据回答更新已确认约束，放弃不再适用的分支。禁止把沉默或暂定答案当成确认。
+
+例如，方案依赖“缓存可随时重建”。可问“源站中断时，允许返回上个小时的旧数据吗？”
+答案会决定是否需要过期回退。先等回答，再追问过期上限。
+
+关键分歧已解决、用户要求收束或达到指定轮数时，列出决定、剩余风险和验证方法。
+访谈本身不修改方案文件、不开始实现或安排其他执行者。

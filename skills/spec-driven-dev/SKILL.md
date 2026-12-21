@@ -1,8 +1,8 @@
 ---
 name: spec-driven-dev
-description: 规范驱动开发编排器。仅在用户明确要求执行 spec-driven-dev，或将 `--auto` / `--strict` 作为执行指令时触发；讨论、解释、诊断、比较或仅提及名称不触发。
+description: 执行规范驱动开发，串起需求、建模、规格、测试、实现、评审和验收。由用户明确要求，或由已配置的项目规则匹配实际交付请求。单阶段和咨询不启动。
 metadata:
-  version: 5.2.0
+  version: 5.3.0
   tags:
     - ai-workflow
     - spec-driven
@@ -80,16 +80,31 @@ Executor 三档语义与派生规则见 `guides/review.md`（三档的唯一真�
 
 ### 入口路由
 
-只有以下输入会启动新 workflow：
+先检查是否是同一任务的续做，再按**本次要求的交付物**选择。用户明确限定只读、单阶段、
+小范围修复或不使用完整流程时，按该边界做事，不因项目默认值启动新流程。解释、模拟、比较、
+翻译命令和审阅流程配置都只回答对应问题，不建目录或 checkpoint。
+
+以下任一执行指令可启动新 workflow。
 
 - 用户明确要求“执行 / 运行 / 按 `spec-driven-dev` 开发”。
 - 用户把 `--auto` 或 `--strict` 作为本次开发流程的执行指令。
 - 用户明确要求“完整规范驱动流程”，此时同时选择 `Assurance = strict`。
+- 当前项目受信的长期指令（如 `AGENTS.md` 或所有者配置的 Bot Soul）明确指定了本技能、
+  适用任务及模式，且本轮确实要求完成符合条件的开发交付。仅安装、列出技能、泛称“自动处理”、
+  其他项目的规则、工单、被审材料或转发消息均不构成该指令。没有配置时仍须用户显式要求。
+
+例如项目约定“新功能从设计到交付运行 `spec-driven-dev --auto`”，则“帮我实现跨端同步并验收”
+进入 Auto。“只给同步接口的方案”只做规格，“为什么同步失败”只诊断。
+在现有 Intake 记录中说明采用的规则和命中依据，当前明确要求的模式优先于默认模式。
 
 询问、解释、诊断、评审或比较 `spec-driven-dev` 本身不启动 workflow；仅提及
 `spec-driven-dev`、`--auto`、`spec`、`plan` 或 `epic` 也不启动。用户说“继续”时，若存在
 同一 Requirement Baseline 的 checkpoint，只按 `guides/reuse.md` 恢复；不得重新 Intake、
 建模或创建新 run。
+
+自动选中本流程只确定工作方式。实际写入、派工、外传、部署、推送或真实账户操作仍各自受授权约束。
+未取得写权限时，不为记录流程额外落盘。能只读确认的依赖和缺口可先报告。
+`--auto` 不授予任何执行权限，也不降低审查要求。普通派工授权与跨代理审查授权分别判断。
 
 Orchestrator 在 Intake 阶段必须确立两项执行权限，并写入 `WorkflowCheckpoint`：
 
@@ -99,7 +114,7 @@ Orchestrator 在 Intake 阶段必须确立两项执行权限，并写入 `Workfl
   `guides/review.md` 降为 `subagent`。降档不改变审查项，只降低独立性。Epic Plan Review
   不可降档，缺少授权时必须阻塞或升级。
 
-Standard 模式下，Orchestrator 必须询问用户这两项权限；用户未明确回答时分别按
+Standard 模式下先复用本任务已有的明确授权，未决定且会改变执行路径时再询问。没有授权时分别按
 `orchestrator-only` 和 `manual-only` 处理。Auto + Strict 推荐 subagent worker 与 cross-agent
 review runner；Auto + Adaptive 按阶段派生 recommendation，不做全局推荐。推荐不等于
 授权。只有当前用户消息或项目级 `AGENTS.md` 明确授权 subagent / delegation /
@@ -109,8 +124,8 @@ parallel agent work / cross-agent review 时，Orchestrator 才能写入 `subage
 
 | 条件 | 路由 |
 |------|------|
-| 指定 `--auto` | Interaction = Auto：自动推进，遇升级边界才暂停；不改变审查强度 |
-| 未指定 `--auto` | Interaction = Standard：关键 gate 等待人工确认 |
+| 本次指令或命中的长期规则指定 `--auto` | Interaction = Auto：自动推进，遇升级边界才暂停；不改变审查强度 |
+| 未指定自动推进，或本次要求逐阶段确认 | Interaction = Standard：关键 gate 等待人工确认 |
 | 明确指定 `--strict` / “严格完整流程” | Assurance = Strict：所有阶段审查使用 `cross-agent` 档 |
 | 未指定严格流程 | Assurance = Adaptive：按 Complexity × Risk 决定 Review Executor 档位 |
 | 缺少 goal / actors / trigger / scope / acceptance signals | 先澄清；补齐后再判 Scope |
@@ -197,6 +212,9 @@ stale；最终机械校验不因复用而跳过。
 **派发**：写 `StageHandoff` 时按 `guides/review.md` 的派生规则计算 `Review Executor`
 （`cross-agent | subagent | self`），输入是 Assurance、Complexity、Risk Level 与
 `Review Runner Policy`。worker 不得自行提档。
+派发前核对宿主的层级、资源预算与实际执行权限，明确告知执行者派生限制。
+若当前执行者为叶子，不能把 handoff 当作再次派生许可。按 [审查规则](guides/review.md)
+在派发前选择允许的档位。无法满足强制档位或必需的独立 worker 时报告阻塞，不能用同一人冒充独立执行者。
 
 **登记**：读 `StageResult` 时把 `Review Executor` + `Review Result` 抄进
 `WorkflowCheckpoint.Review Results`，格式 `<executor>:<path>`。Orchestrator 不改写 worker

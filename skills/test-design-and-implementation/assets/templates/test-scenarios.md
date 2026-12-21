@@ -44,11 +44,12 @@
 
 ## Red Run
 
-> 仅在 `Status = Ready for implementation` 时填写；`Blocked` 时整节删除或保留 "N/A (Blocked)"。
+> 按实际执行填写。未运行写明原因。若运行后阻塞，保留观察值。判定就绪前核对每项待实现行为及正常对照。
 
 - Command: `<运行本次新增/修改测试的命令>`
 - Executed Tests: `<S-1, S-2, ... 对应的测试用例清单>`
-- Expected Failure Mode: `<not implemented / stub throws / feature 未接线>`
+- Expected Failure Mode: `<待实现的行为、对应场景及预期失败特征>`
+- Controls: `<已有行为的正常对照、预期和实测结果，或不适用的原因>`
 - Observed Failures:
   - `<Scenario ID> — <失败信息>`
 - Unexpected Signals: `<import 错误、语法错误等；若无则写 "none"；有则说明已如何修正后重跑>`

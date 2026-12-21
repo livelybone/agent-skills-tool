@@ -10,6 +10,8 @@
 - <docs/models/<scenario>/<name>.md or N/A>
 
 ## Baseline Failures
+- Target: <版本、工作区、环境、测试命令、执行与跳过数>
+- Controls: <正常对照在改前与改后的结果>
 - In scope: <failing tests before implementation>
 - Out of scope: <pre-existing unrelated failures or none>
 

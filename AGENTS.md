@@ -31,6 +31,9 @@
 - 改动 `code-review` 或 `spec-driven-dev` 的脚本时，运行对应的 Node.js 内置测试
   `node --test skills/code-review/scripts/detect-clones.test.mjs` 或
   `node --test skills/spec-driven-dev/scripts/check-delivery.test.mjs`。后者同时验证交付指南中的示例。
+- 改动 [Figma 导出](skills/figma-export/SKILL.md) 或 [Tinify](skills/tinify/SKILL.md) 时运行相应的离线测试。
+  `bash tests/integration/skills/figma-export/scripts/export.test.sh` 隔离网络和压缩器，
+  `python3 -I -B skills/tinify/scripts/compress.test.py` 模拟 API。这些测试无需真实密钥或上传设计。
 - 未显式配置linting
 
 ## 重要的注意事项和非明显模式

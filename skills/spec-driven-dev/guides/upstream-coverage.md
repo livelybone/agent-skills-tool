@@ -178,7 +178,7 @@ Epic 涉及多个建模单元（scenario × name 组合），需**按身份分�
 语义对齐的兜底在多层：
 
 1. **独立审查**（各 worker 的 Spec/Scenario/Test review prompts 的"上游对齐检查"节，档位见 `review.md`）——人/agent 读代码和锚点比对
-2. **测试本身**——测试名、断言对应锚点语义，Red Run 要求全红证明锚点行为尚未实现
+2. **测试本身**——测试名、断言对应锚点语义，Red Run 按场景核对行为缺口。待实现的行为应有对应的有效失败，已有行为的对照应通过
 3. **实现阶段的矩阵审查**——`feature-implementation-from-spec/prompts/impl-review.md` 的「Upstream Coverage Matrix 校验」节必须至少抽样校对几条高风险条目的语义对齐（编排层不再有独立的 Coverage Matrix Review 阶段）
 4. **建模单元被改动时的结转行复查**——本次改动触及某个建模单元时，该单元矩阵里**结转的历史 `✅` 行**必须被重新对照一遍，而不只看本轮新增的行。这是持久化换来的成本：全量枚举只付一次，代价是结转行的复查责任落在这一步
 

@@ -1,16 +1,16 @@
 ---
 name: modeling-first
-description: "**MANDATORY prerequisite** — you MUST invoke this skill BEFORE starting any task that introduces new entities, state machines, multi-page UI components, multi-step processes, or complex business logic. Skipping it causes pattern-matching implementations (duplicate logic, parallel components, derived values exposed as inputs). 执行任务前先以 `scenario × 业务模块` 为单位建模理解（小任务用内联、文件级产出 `docs/models/<scenario>/<name>.md`，scenario 固定 domain/ui/components/process/state-machine 五选一），覆盖领域实体、状态机、业务流程、UI 组件识别等维度，适用于后端逻辑、前端视觉与交互、复杂业务拆解等所有场景。触发词：建模, modeling, 领域模型, 状态机, 拆解需求, 前端建模, 组件识别, 流程建模, 理解任务, 看板, 审批流, 列表页, 跨页面, understand task"
+description: 新实体、关系、派生值、状态机或跨模块流程需要建模时，给出最小模型与不变量。纯文案、机械改动和沿用原规则的小修不建模。
 metadata:
-  version: 0.4.1
+  version: 0.5.0
   tags: [modeling, design, architecture, pre-implementation]
 ---
 
 # Modeling First
 
-> ⚠️ **MANDATORY prerequisite** — coding agent 在启动任何涉及新实体 / 状态机 / 多页面 UI 组件 / 多步流程 / 复杂业务逻辑的任务之前**必须**先调用本 skill。跳过本 skill 是 LLM 落入模式匹配实现（重复逻辑、平行组件、派生值误暴露）的主要原因。判断任务是否触发本 skill 的信号见下方"适用场景"。对于明确跳过条件（纯视觉调整、文案、依赖升级等），可直接进入实现，无需调用本 skill。
-
-> **背景**：LLM 默认用模式匹配方式实现需求（见到"列表页" → 套"表格+分页+筛选"模板；见到"多状态按钮" → 直接写 5 个独立 props；见到"多页面" → 逐页复制实现），而非建模方式。结果是同一概念多处重复实现、应派生的值被当独立输入、与现有抽象平行新建相似概念、跨页面共享单元被重复实现。本 skill 强制在写代码前产出**最小结构化模型**（可以是独立文件或上下文内联），覆盖领域实体、状态机、业务流程、UI 组件识别等维度，把 LLM 从模式匹配切到建模模式。
+先找现有模型与实际使用者。只有新信息改变了实体身份、关系、状态、合法操作或派生依据，才补最小模型。
+同一事实只有一个权威来源，指出谁负责写、谁只读。给出一个合法例子和一个违反不变量的反例。
+模型讨论在对话中交付即可，未授权不得建文件。进入正式编排后仍遵守交接与审查要求。
 
 ## 领域建模的组织原则
 
@@ -30,7 +30,9 @@ metadata:
 
 判断标准是**需求是否引入新的领域信息**，不是改动范围大小。判断结果是**三级深度选择**：
 
-### 文件级建模（满足任一即触发）
+### 建模信号
+
+命中下列信号时，先检查是否符合内联条件。超出内联范围才使用文件级模型。
 
 **后端/领域信号**：
 - 引入**新实体**（新领域概念、新生命周期对象）
@@ -57,9 +59,9 @@ metadata:
 - 单页面的布局属性间有联动（如响应式断点决定列数）
 - 单个交互有步骤序列（如拖拽排序的 idle → dragging → dropped）
 
-> **溢出规则**：内联建模产出超过 30 行 → 升级到文件级。
+> **溢出规则**：内联建模超过 30 行或跨模块时按文件级结构组织。只读任务只在对话中给出，不宣称已落盘。
 
-### 跳过（直接进入实现）
+### 跳过（返回调用方，保留原有权限与阶段要求）
 
 - 单函数 bug fix（不改变领域结构）
 - **纯视觉调整**（颜色、字号、圆角等不涉及状态变化或属性联动的改动）

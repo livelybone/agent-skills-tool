@@ -1,8 +1,8 @@
 ---
 name: tech-spec-writing
-description: "把完整需求或前置 handoff contract 翻译成可执行的 TechnicalSpec，明确业务规则、接口契约、状态变化和非目标，供测试设计与功能实现消费。触发词：写技术文档、tech spec、技术方案、spec writing、设计文档。"
+description: 把已澄清的需求或领域模型写成可测试的技术规格，给出规则、接口、状态和验收条件。只讨论方向或已有规格待实现时不重写。
 metadata:
-  version: 0.2.1
+  version: 0.3.0
   tags:
     - spec
     - design
@@ -20,6 +20,12 @@ metadata:
 - 已有 `modeling-first` 产物，需要把领域模型落成模块级技术规格
 - 已有 Epic plan，需要在模块边界内写出单模块 `TechnicalSpec`
 - 需要为后续 `test-design-and-implementation` 或 `feature-implementation-from-spec` 提供统一输入
+
+## 先确定交付边界
+
+只要方案建议时在对话中给出设计与取舍，注明未确认项。正式规格按下列步骤生成。
+两者都不启动测试开发或实施。只读时不创建文件或启动写入型审查工具。
+在编排中沿用指定的模块、基线和审查要求。缺少必要权限就交回主控，不私下降档。
 
 ## 必须材料
 
@@ -42,6 +48,9 @@ metadata:
    - 从 requirement baseline / `ClarifiedRequirement` 中提取：`goal / scope / constraints / acceptance signals`
    - 从模型中提取：`rules / derivations / invariants / states / transitions / process constraints`
    - 从 `plan` 中提取：模块边界和上游/下游契约
+   - 沿用需求中的验收编号。每个关键结果都能追到来源、触发条件、外部可观察表现和判定办法。
+     标明依赖版本、失败时允许留下的状态及兼容边界，仅填写适用项。
+     例如“重复导入不增加记录”应说明按什么判重、再次请求返回什么、怎样观察记录数，不能自行发明判重键。
 
 3. **写出 `TechnicalSpec`**
    - 用模板 `assets/templates/technical-spec.md`

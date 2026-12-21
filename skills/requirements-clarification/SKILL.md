@@ -1,8 +1,8 @@
 ---
 name: requirements-clarification
-description: "把模糊需求澄清为可执行的 ClarifiedRequirement，产出范围、假设、约束、未决点，供 modeling-first 或 spec-driven-dev 消费。触发词：需求澄清、clarify requirement、补充需求、梳理需求、明确范围。"
+description: 需求边界不清或用户要求梳理目标与验收标准时，形成可交接的需求基线。只想发散点子或已有明确规格时不重复澄清。
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   tags:
     - requirements
     - clarification
@@ -19,7 +19,7 @@ metadata:
 - 用户只有一句话或几句模糊描述，目标和边界还不清楚
 - 已有 PRD / issue / 聊天记录，但缺少关键输入，无法直接进入建模或技术方案
 - 需求涉及多个可能方向，需要先确定 scope / out-of-scope / success criteria
-- 在调用 `modeling-first` 或 `spec-driven-dev` 之前，先判断需求是否已足够清晰
+- 只澄清用户要的结果。已有明确答案时复用，不重问，不自动启动建模或开发
 
 ## 必须材料
 
@@ -34,13 +34,13 @@ metadata:
 1. **识别缺口**
    - 先按以下维度扫描原始需求是否缺信息：`goal / actor / trigger / in-scope / out-of-scope / constraints / acceptance signals`
    - 若 `goal / actors / in-scope / out-of-scope / acceptance signals / trigger / key constraints` 已清晰，且没有会改变主路径语义的阻塞项：可直接生成 `ClarifiedRequirement`
-   - 缺 2 项以上或主路径不明确：进入问题澄清
+   - 先查获准的材料。只要一个缺口会改变用户可见结果、数据边界、权限或交付范围，就需要澄清。无关字段注明不适用，不按空栏数量提问。
 
 2. **提出高杠杆问题**
    - 只问最影响后续决策的问题，优先级：`目标` > `范围（含 out-of-scope）` > `触发条件` > `关键角色` > `成功标准` > `限制条件`
-   - 单轮问题数默认不超过 5 个
+   - 每轮只问一个最关键的问题，说明不同回答会改变什么。能从已有资料核实的事实不交给用户查。
    - 问题必须具体，不问“还有什么补充吗”这类低信息量问题
-   - 若 `trigger` 或 `actors` 缺失，则必须在结束追问前补齐，不能留给下游从 `Facts` 自行提取
+   - 无法交互时，明确缺少的角色或触发条件，把影响主路径的缺口列为阻塞。作为阶段执行者时返回主控，不自行联系用户。
 
 3. **整理需求基线**
    - 基于用户回答和现有上下文，产出 `ClarifiedRequirement`
@@ -55,8 +55,9 @@ metadata:
    - 若仍存在会改变模块边界或核心行为的未决点：标记 `Blocked`，并列出阻塞问题
 
 5. **交棒下游**
-   - 进入建模：交给 `modeling-first`
-   - 进入前置编排：交给 `spec-driven-dev`
+   - 将接受条件写成“角色和初始条件 → 动作 → 可观察结果”，保留原编号及依据。若有相邻但应排除的情况，写清边界。
+   - 例如“团队可见”需确认访客是否在内。未确认时列为阻塞，不直接假设全员可见。
+   - 只做澄清时在对话交付即可。只有既有任务包含下一阶段且输入就绪时，才将基线交回调用方。
 
 ## 产物与格式
 
@@ -103,7 +104,7 @@ Golden examples：见 `references/golden-examples.md`
 - [ ] `Trigger` 明确可见，不隐藏在 `Facts` 中
 - [ ] `Facts / Assumptions / Open Questions` 三类信息明确分栏
 - [ ] `Blocking Questions` 与非阻塞 `Open Questions` 明确区分
-- [ ] `Out of Scope` 至少 3 条，每条对应**真有可能跑偏的方向**（不是形式主义凑数）；In Scope 用户自己能想出来，Out of Scope 才是防越界的安全带
+- [ ] `Out of Scope` 只列真实边界或可预见的误解。没有额外排除项时明确写明，不虚构限制。
 - [ ] 若状态为 `Ready for downstream`，下游无需再靠猜测补全主路径语义
 
 ## 验证方式
@@ -125,9 +126,8 @@ Golden examples：见 `references/golden-examples.md`
 为什么错：引导式提问，用户容易"嗯，你看着办"附和，结果在错前提上推进。
 ✓ 陈述疑问，等用户答；不带个人倾向。Open / Blocking 都按这条。
 
-✗ **Out of Scope 写一两条凑数 / 留空**
-为什么错：In Scope 用户自己能想出来，Out of Scope 才是防 AI 越界的安全带。空 = 没设防。
-✓ 至少 3 条，每条对应**真有可能跑偏的方向**（基于上下文实施者容易顺手做的事）。
+✗ **为了填满模板，虚构未讨论的排除条件**
+一条明确限制比三条猜测更有用。把影响范围的未决点放回问题栏。
 
 ✗ **把 solution 写进 Goal**（如 `Goal: 加个 search bar`）
 为什么错："加个 search bar" 是 solution，"用户 30s 找不到旧文档" 才是 problem。Goal 写 solution，下游 spec 就被 lock 在某种实现上。

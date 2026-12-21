@@ -1,108 +1,39 @@
 ---
 name: tinify
-description: "Compress images using the Tinify (TinyPNG/TinyJPG) API. Use when the user wants to compress, optimize, or shrink images. Supported formats: AVIF, WebP, JPEG, PNG. Triggers: compress image, tinify, optimize image, shrink image, reduce image size, or when working with image files (.avif, .webp, .jpg, .jpeg, .png) and the user mentions size reduction."
+description: 经许可使用 Tinify 或 TinyPNG 压缩、转换指定的 PNG、JPEG、WebP、AVIF。仅查看图片、设计切图或要求纯本地处理时不上传。
+metadata:
+  version: 1.0.0
 ---
 
-# Tinify Image Compression
+# 用 Tinify 压缩图片
 
-Compress images via the [Tinify API](https://api.tinify.com) (TinyPNG/TinyJPG). Supports AVIF, WebP, JPEG, PNG.
+Tinify 是外部服务。脚本会上传图片，URL 模式会把地址交给服务端。
+先核实用户是否允许对这些具体文件使用该服务。禁止离机、只许访问原设计或只问压缩办法时，
+不执行上传。只说“把图片变小”且未确定能否外传时，优先按已获准的本地方式处理，
+确实需要外传才问。不要将客户资料、签名 URL、内网地址或令牌发到压缩服务。
 
-## Prerequisites
+## 输入与权限
 
-- API key: script resolves `TINIFY_API_KEY` in this order:
-  1. shell environment variable `TINIFY_API_KEY`
-  2. project `.env` at git root
-  3. `~/.config/tinify/token`
-  4. `--api-key` as compatibility fallback only
-- Python 3.10+ (stdlib only, no extra packages needed)
+1. 核对来源、原格式、尺寸、透明通道、目标格式、输出位置和实际文件清单。仅选择获准的文件，
+   不递归扫描整个项目，不跟随越出范围的符号链接。批量时先确认数量、配额和覆盖边界。
+2. 脚本需要 Python 3.10+，自行按环境变量 `TINIFY_API_KEY`、可信项目根 `.env`、
+   `~/.config/tinify/token` 的顺序查找密钥。缺少时给出 [本地配置入口](https://tinify.com/developers)，
+   不在聊天中索取、读取并打印、用 `--api-key` 传参或写入仓库。
+3. 默认生成新文件。明确要求替换时也先输出到独立临时文件，验证成功后再替换。
+   透明图转 JPEG 时脚本选择白色背景，需要保留透明度时不要转换为 JPEG。
 
-## API Key Resolution (for Claude)
+## 执行与验证
 
-Before running any script, resolve the API key in this order — **never ask the user to paste it in chat**:
+`SKILL_DIR` 为技能真实目录，示例命令从目标项目的工作目录执行。仅在授权范围内选用一条。
 
-1. Check if `TINIFY_API_KEY` is already set in the shell environment.
-2. Look for `TINIFY_API_KEY` in the project `.env` at git root.
-3. If still not found, read `~/.config/tinify/token` (recommended shared setup).
-4. Only if needed for compatibility, allow `--api-key`; do not recommend it.
-5. If still not found, tell the user to configure one of:
-   - `export TINIFY_API_KEY=<your_key>`
-   - project `.env`: `TINIFY_API_KEY=<your_key>`
-   - `mkdir -p ~/.config/tinify && echo "<your_key>" > ~/.config/tinify/token`
-   Then link them to https://tinify.com/developers for a free key.
-
-Preferred invocation:
-
-```bash
-python3 scripts/compress.py <input>
+```sh
+python3 "$SKILL_DIR/scripts/compress.py" photo.png
+python3 "$SKILL_DIR/scripts/compress.py" photo.png optimized.webp --format webp
 ```
 
-Avoid `--api-key` in normal usage; it exposes the secret in shell history.
-
-## Quick Start
-
-```bash
-# Compress a single image (output: image_compressed.png)
-python3 scripts/compress.py photo.png
-
-# Specify output path
-python3 scripts/compress.py photo.jpg output.jpg
-
-# Compress from URL
-python3 scripts/compress.py https://example.com/image.png
-
-# Convert format while compressing
-python3 scripts/compress.py photo.png --format webp
-```
-
-## Batch Compression
-
-For multiple files, run the script in a loop:
-
-```bash
-for f in *.jpg; do
-  python3 scripts/compress.py "$f"
-done
-```
-
-Or use `find` for recursive compression:
-
-```bash
-find . -name "*.png" | while read f; do
-  python3 scripts/compress.py "$f"
-done
-```
-
-## Supported Formats
-
-| Input | Convert to (`--format`) |
-|-------|------------------------|
-| .png  | png, jpeg*, webp, avif  |
-| .jpg / .jpeg | png, jpeg, webp, avif |
-| .webp | png, jpeg*, webp, avif  |
-| .avif | png, jpeg*, webp, avif  |
-
-> **\* Transparency**: When converting PNG/WebP/AVIF to JPEG, the script automatically adds `"background": {"color": "#ffffff"}` to the Tinify request (required by the API) and prints a note. Transparent areas become white.
-
-## Output
-
-The script prints:
-- Monthly compression count (Tinify tracks usage)
-- Input → output size with % reduction
-- Output file path
-
-Default output: `<name>_compressed.<ext>` in the same directory as input.
-
-## API Key
-
-Get a free API key at https://tinify.com/developers — free tier allows 500 compressions/month.
-
-Store it securely:
-```bash
-export TINIFY_API_KEY="your_key_here"
-```
-
-Or save it once for all projects:
-```bash
-mkdir -p ~/.config/tinify
-echo "your_key_here" > ~/.config/tinify/token
-```
+- 未指定输出路径时本地文件默认保存在同目录，名称为原文件名加 `_compressed` 再接扩展名。
+  确认目标不存在且不是链接。不要把输出当成下一轮输入。
+- 核对可解码性、像素尺寸、格式、透明效果和原始/结果字节数。压缩率以改前大小为分母。
+  结果更大、文件为空或格式不符时保留原件并说明。不能仅从扩展名判断转换成功。
+- 分别报告成功、失败、跳过及原因。认证、配额或权限失败时停止批次，避免重复扣费。
+  仅提供脱敏结果，不贴原始错误响应或下载地址。

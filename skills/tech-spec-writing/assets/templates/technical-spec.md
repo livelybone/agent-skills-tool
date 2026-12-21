@@ -17,7 +17,7 @@
 - <本 spec 明确不覆盖的内容>
 
 ## Acceptance Signals
-- <什么结果算该 spec 成立>
+- <验收编号与来源、初始条件、动作、可观察结果及验证入口>
 
 ## Rules
 - <规则描述>（upstream-ref: <scenario>/<name>.md#<Anchor>）

@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Clarify when to use each of the 21 shared skills. Project instructions may opt into `spec-driven-dev --auto` for defined delivery requests. Single-stage and read-only tasks retain their own scope.
+- Distinguish expected failures from passing controls in pre-implementation tests. Separate code review from user acceptance, and keep delegation subject to the host's permissions.
+- Limit Figma export and optional compression to the selected files from the current run. Correct Tinify's JPEG background transform and keep private URLs and service error bodies out of logs.
 - `code-review` 0.2.0 reviews behavior and regressions across committed and local changes. Optional clone scans include staged, unstaged and untracked paths.
 - `validation` 0.1.0 checks user outcomes against the requested build and environment, separating observed failures from missing evidence.
 - `spec-driven-dev` 5.2.0 checks both results before completion and limits automatic cross-stage rework to two attempts per requirement baseline.
