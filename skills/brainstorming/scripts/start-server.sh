@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start the brainstorm server and output connection info
-# Usage: start-server.sh [--project-dir <path>] [--host <bind-host>] [--url-host <display-host>] [--foreground] [--background]
+# Usage: start-server.sh [--project-dir <path>] [--host <bind-host>] [--allow-nonlocal] [--url-host <display-host>] [--foreground] [--background]
 #
 # Starts server on a random high port, outputs JSON with URL.
 # Each session gets its own directory to avoid conflicts.
@@ -9,11 +9,12 @@
 #   --project-dir <path>  Store session files under <path>/.superpowers/brainstorm/
 #                         instead of /tmp. Files persist after server stops.
 #   --host <bind-host>    Host/interface to bind (default: 127.0.0.1).
-#                         Use 0.0.0.0 in remote/containerized environments.
+#                         Non-loopback addresses require explicit --allow-nonlocal.
 #   --url-host <host>     Hostname shown in returned URL JSON.
 #   --foreground          Run server in the current terminal (no backgrounding).
 #   --background          Force background mode (overrides Codex auto-foreground).
 
+umask 077
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # Parse arguments
@@ -21,19 +22,24 @@ PROJECT_DIR=""
 FOREGROUND="false"
 FORCE_BACKGROUND="false"
 BIND_HOST="127.0.0.1"
+ALLOW_NONLOCAL=0
 URL_HOST=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --project-dir)
-      PROJECT_DIR="$2"
-      shift 2
+    --allow-nonlocal)
+      ALLOW_NONLOCAL=1
+      shift
       ;;
-    --host)
-      BIND_HOST="$2"
-      shift 2
-      ;;
-    --url-host)
-      URL_HOST="$2"
+    --project-dir|--host|--url-host)
+      if [[ $# -lt 2 || -z "$2" || "$2" == --* ]]; then
+        echo '{"error":"Option requires a value"}' >&2
+        exit 1
+      fi
+      case "$1" in
+        --host) BIND_HOST="$2" ;;
+        --url-host) URL_HOST="$2" ;;
+        --project-dir) PROJECT_DIR="$2" ;;
+      esac
       shift 2
       ;;
     --foreground|--no-daemon)
@@ -51,11 +57,21 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+case "$BIND_HOST" in
+  127.0.0.1|localhost|::1) ;;
+  *) if [[ "$ALLOW_NONLOCAL" != 1 ]]; then
+       echo '{"error":"Non-loopback preview requires --allow-nonlocal"}' >&2
+       exit 1
+     fi ;;
+esac
+export BRAINSTORM_ALLOW_NONLOCAL="$ALLOW_NONLOCAL"
+
 if [[ -z "$URL_HOST" ]]; then
   if [[ "$BIND_HOST" == "127.0.0.1" || "$BIND_HOST" == "localhost" ]]; then
     URL_HOST="localhost"
   else
     URL_HOST="$BIND_HOST"
+    if [[ "$BIND_HOST" == "::1" ]]; then URL_HOST="[::1]"; fi
   fi
 fi
 
@@ -74,30 +90,25 @@ if [[ "$FOREGROUND" != "true" && "$FORCE_BACKGROUND" != "true" ]]; then
   fi
 fi
 
-# Generate unique session directory
-SESSION_ID="$$-$(date +%s)"
-
+# Only create a new private session. Never act on a pre-existing PID.
 if [[ -n "$PROJECT_DIR" ]]; then
-  SESSION_DIR="${PROJECT_DIR}/.superpowers/brainstorm/${SESSION_ID}"
+  PROJECT_DIR="$(cd -- "$PROJECT_DIR" && pwd -P)" || exit 1
+  BASE="$PROJECT_DIR/.superpowers/brainstorm"
+  if [[ -L "$PROJECT_DIR/.superpowers" || -L "$BASE" ]]; then
+    echo '{"error":"Linked session parent"}' >&2
+    exit 1
+  fi
+  mkdir -p "$BASE" || exit 1
+  SESSION_DIR="$(mktemp -d "$BASE/brainstorm-XXXXXXXX")" || exit 1
 else
-  SESSION_DIR="/tmp/brainstorm-${SESSION_ID}"
+  SESSION_DIR="$(mktemp -d /tmp/brainstorm-XXXXXXXX)" || exit 1
 fi
 
-STATE_DIR="${SESSION_DIR}/state"
-PID_FILE="${STATE_DIR}/server.pid"
-LOG_FILE="${STATE_DIR}/server.log"
+STATE_DIR="$SESSION_DIR/state"
+LOG_FILE="$STATE_DIR/server.log"
+mkdir "$SESSION_DIR/content" "$STATE_DIR" || exit 1
 
-# Create fresh session directory with content and state peers
-mkdir -p "${SESSION_DIR}/content" "$STATE_DIR"
-
-# Kill any existing server
-if [[ -f "$PID_FILE" ]]; then
-  old_pid=$(cat "$PID_FILE")
-  kill "$old_pid" 2>/dev/null
-  rm -f "$PID_FILE"
-fi
-
-cd "$SCRIPT_DIR"
+cd "$SCRIPT_DIR" || exit 1
 
 # Resolve the harness PID (grandparent of this script).
 # $PPID is the ephemeral shell the harness spawned to run us — it dies
@@ -109,9 +120,7 @@ fi
 
 # Foreground mode for environments that reap detached/background processes.
 if [[ "$FOREGROUND" == "true" ]]; then
-  echo "$$" > "$PID_FILE"
-  env BRAINSTORM_DIR="$SESSION_DIR" BRAINSTORM_HOST="$BIND_HOST" BRAINSTORM_URL_HOST="$URL_HOST" BRAINSTORM_OWNER_PID="$OWNER_PID" node server.cjs
-  exit $?
+  exec env BRAINSTORM_DIR="$SESSION_DIR" BRAINSTORM_HOST="$BIND_HOST" BRAINSTORM_URL_HOST="$URL_HOST" BRAINSTORM_OWNER_PID="$OWNER_PID" node server.cjs
 fi
 
 # Start server, capturing output to log file
@@ -119,7 +128,6 @@ fi
 nohup env BRAINSTORM_DIR="$SESSION_DIR" BRAINSTORM_HOST="$BIND_HOST" BRAINSTORM_URL_HOST="$URL_HOST" BRAINSTORM_OWNER_PID="$OWNER_PID" node server.cjs > "$LOG_FILE" 2>&1 &
 SERVER_PID=$!
 disown "$SERVER_PID" 2>/dev/null
-echo "$SERVER_PID" > "$PID_FILE"
 
 # Wait for server-started message (check log file)
 for i in {1..50}; do

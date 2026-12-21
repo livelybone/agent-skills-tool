@@ -11,7 +11,7 @@ surprise-without-context: |
   <"6 个月后的同事会问 why"的合理疑问,至少 1 条。
    反例:"这是最佳实践"——不是上下文,是口号。>
 real-tradeoff: |
-  <被认真考虑过的备选方案 ≥ 2 个,每个含被否决理由。
+  <实际考虑过的备选及被否决的具体理由，注明已选方案的代价。
    反例:"没有备选"——则不该写 ADR,改回 thinking-guardrails 推演。>
 # --- 可选关联 ---
 supersedes: []     # 被本 ADR 取代的旧 ADR id 列表,如 [0003]
@@ -41,17 +41,7 @@ related-model:     # 可选,modeling-first 文件 + 锚点,仅记录指针,不�
 
 ## Alternatives
 
-<被认真考虑过的备选 ≥ 2 个,与 frontmatter `real-tradeoff` 对应详化:
-
-### A: <备选 A>
-
-- 描述:
-- 否决理由:
-
-### B: <备选 B>
-
-- 描述:
-- 否决理由:>
+<与 real-tradeoff 对应，逐项记录实际比较过的方案、判据与取舍。若现状也是选项，写明保留它的影响。>
 
 ## Notes
 

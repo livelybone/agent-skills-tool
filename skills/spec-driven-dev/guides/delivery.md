@@ -34,7 +34,7 @@
 
 主控把每次结论存到主检查点旁的 `verification/<决策序号>.json`。在 `Artifact Index` 用
 `single/verification` 或 `_workflow/epic-summary` 指向最新报告，在 Decision Log 记录历史路径。
-不覆盖前一轮。各条 `evidence` 写可核查的具体观察和来源，详细步骤可引用已存的脱敏记录。
+不覆盖前一轮。每项 `evidence` 指向独立观察索引中的稳定编号。
 原始材料不明、不可读或版本对应关系未核实时填 UNKNOWN，记录缺口。不能只写“通过”。
 
 下面示例的主检查点已有这些字段，字段值不带反引号。正式工作沿用完整检查点。
@@ -50,21 +50,35 @@
 ```json
 {
   "baseline": "req-7@r1",
-  "review": {"target": "R7@preview", "status": "PASS", "evidence": "review-17.md 第 2 节，静态检查无阻断"},
+  "review": {"target": "R7@preview", "status": "PASS", "evidence": "review-17"},
   "validation": {
-    "open": {"target": "R7@preview", "status": "PASS", "evidence": "录像 1，展开后切换仍展开"},
-    "closed": {"target": "R7@preview", "status": "FAIL", "evidence": "录像 2，收起后切换变为展开"}
+    "open": {"target": "R7@preview", "status": "PASS", "evidence": "capture-open"},
+    "closed": {"target": "R7@preview", "status": "FAIL", "evidence": "capture-closed"}
   },
   "cause": {"kind": "implementation", "issue": "closed/reset", "basis": "状态跟踪显示切换时无条件设为展开"}
 }
 ```
 
+主控从获准的外部观察者、测试工具或已核对的原始记录取得索引。可以复用同一份记录，避免重复取证。
+索引与报告分别提供。只给报告、旧式自由文本或来源无法核实，均保留 UNKNOWN。不得照抄开发结论补造索引。
+`signal` 用必验编号，评审用 `null`。`method` 区分 `review`、`replay`、`record` 和 `recompute`。
+
+```json
+{
+  "review-17": {"baseline":"req-7@r1","target":"R7@preview","signal":null,"method":"review","source":"review-17.md 第 2 节","observed":"检查切换处理，无阻断项","status":"PASS"},
+  "capture-open": {"baseline":"req-7@r1","target":"R7@preview","signal":"open","method":"replay","source":"run-8 00:03","observed":"展开后切换仍展开","status":"PASS"},
+  "capture-closed": {"baseline":"req-7@r1","target":"R7@preview","signal":"closed","method":"replay","source":"run-8 00:09","observed":"收起后切换变为展开","status":"FAIL"}
+}
+```
+
 ```sh
-node "$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-delivery.mjs" "$checkpoint" "$report" "$current_target"
+node "$SPEC_DRIVEN_DEV_SKILL_DIR/scripts/check-delivery.mjs" "$checkpoint" "$report" "$current_target" "$observations"
 ```
 
 脚本只读，输出 JSON。它检查基线、目标标识、原定编号覆盖、证据字段和返工条件。
-主控仍须核实证据内容、因果关系、权限和用户确认，不能用非空字符串自行证明真实验收。
+它核对证据编号、基线、目标、场景、取证方式及结论。相符的失败观察优先于通过声明，其他不一致先补证。
+主控仍须核实来源、原始记录、人员独立性、因果关系和权限。索引本身不是签名，拥有两边写权限的执行者仍能伪造记录。
+自动放行需要外部受信服务提供只读索引和独立授权。本检查只给出本次验收判定，不授予发布权。
 `cause` 仅在已有确证失败并定位根因时填写。`issue` 固定为场景与失败现象，
 `basis` 用稳定的根因证据描述。换路径、改措辞、重启会话或仅换构建号都不算新证据。
 

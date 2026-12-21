@@ -55,25 +55,12 @@ Risk 必须从 requirement、模型、plan、现有代码和外部契约派生�
 
 ## Review Executor Overlay
 
-Risk 的作用是**抬高档位下限**，不改变阶段顺序，也不能下调档位。完整求值顺序见
-`guides/review.md`（唯一真源）。
-
-- Assurance = Strict：所有阶段 `cross-agent`，Risk 不再额外抬升。
-- Assurance = Adaptive + High Risk：
-  - `test-design-and-implementation` 阶段必须 `cross-agent`。
-  - `feature-implementation` 阶段必须 `cross-agent`。
-  - `modeling` 与 `tech-spec` 阶段仍按 Complexity 派生档位。
-- Assurance = Adaptive + Normal Risk：所有阶段按 `guides/complexity.md` 派生档位。
-- Epic Plan Review 恒定 `cross-agent`；建模豁免审查恒定不低于 `subagent`（**仅 Adaptive**；宿主无可用 subagent 时可降为 `self` 并留痕。Strict 下沿用规则 2 为 `cross-agent` 且不可降档）。
-
-`Review Runner Policy = manual-only` 不构成不审查的理由。被本规则抬到 `cross-agent`
-但缺少授权时，按 `guides/review.md` 降为 `subagent` 并留痕。两项例外不可降档，必须阻塞
-或升级：`Assurance = Strict`（用户显式索要最高强度，静默降档等于交付名义 Strict）与
-Epic Plan Review。
+只按[执行器规则](review.md#档位派生规则)处理。High 将正式测试和实现的原始审查档位提升为 `cross-agent`。
+内容由谁编写和谁可独立审查分别判定。风险级别不授予任何操作权限。
 
 ## 失效规则
 
 范围、接口、持久化行为、权限边界、外部副作用或部署目标变化时必须重新判定 Risk。
 Normal → High 会使已完成的 test / implementation 阶段中**实际档位低于 `cross-agent`**
-的审查记录失效，必须以 `cross-agent` 档重审；内容产物是否仍可复用按 `guides/reuse.md`
+的审查记录失效。按上述规则重新确定档位并重审，记录降档理由。内容产物是否仍可复用按 `guides/reuse.md`
 单独判断。

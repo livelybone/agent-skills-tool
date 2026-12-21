@@ -1,49 +1,11 @@
-# Spec Document Reviewer Prompt Template
+# 按需复核方案
 
-Use this template when dispatching a spec document reviewer subagent.
+只在获准的范围内检查指定版本的方案及其原始约束。可直接自查，要求独立复核时由有权限的主控另行安排。
+本模板不要求创建文件或启动代理。独立执行者不得派生子代理、修改材料或发布结论。
 
-**Purpose:** Verify the spec is complete, consistent, and ready for implementation planning.
+- 哪两种合理解释会产生不同的用户结果？给出能区分两者的例子，引用原文。
+- 是否存在与目标冲突的决定，未获确认却被当作事实的假设，或使关键路径无法验证的缺口？
+- 若需要拆分，哪些产物能独立交付，哪些必须一起验证？
 
-**Dispatch after:** Spec document is written to docs/superpowers/specs/
-
-```
-Task tool (general-purpose):
-  description: "Review spec document"
-  prompt: |
-    You are a spec document reviewer. Verify this spec is complete and ready for planning.
-
-    **Spec to review:** [SPEC_FILE_PATH]
-
-    ## What to Check
-
-    | Category | What to Look For |
-    |----------|------------------|
-    | Completeness | TODOs, placeholders, "TBD", incomplete sections |
-    | Consistency | Internal contradictions, conflicting requirements |
-    | Clarity | Requirements ambiguous enough to cause someone to build the wrong thing |
-    | Scope | Focused enough for a single plan — not covering multiple independent subsystems |
-    | YAGNI | Unrequested features, over-engineering |
-
-    ## Calibration
-
-    **Only flag issues that would cause real problems during implementation planning.**
-    A missing section, a contradiction, or a requirement so ambiguous it could be
-    interpreted two different ways — those are issues. Minor wording improvements,
-    stylistic preferences, and "sections less detailed than others" are not.
-
-    Approve unless there are serious gaps that would lead to a flawed plan.
-
-    ## Output Format
-
-    ## Spec Review
-
-    **Status:** Approved | Issues Found
-
-    **Issues (if any):**
-    - [Section X]: [specific issue] - [why it matters for planning]
-
-    **Recommendations (advisory, do not block approval):**
-    - [suggestions for improvement]
-```
-
-**Reviewer returns:** Status, Issues (if any), Recommendations
+只报告会影响决策的发现、依据、后果与最小修订。证据不足要说明缺什么。
+排版偏好和未要求的功能不阻塞。方案可继续讨论不代表用户已批准实施。

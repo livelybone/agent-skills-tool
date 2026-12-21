@@ -2,7 +2,7 @@
 name: requirements-clarification
 description: 需求边界不清或用户要求梳理目标与验收标准时，形成可交接的需求基线。只想发散点子或已有明确规格时不重复澄清。
 metadata:
-  version: 0.2.0
+  version: 0.3.0
   tags:
     - requirements
     - clarification
@@ -10,150 +10,28 @@ metadata:
     - pre-modeling
 ---
 
-# Requirements Clarification
+# 把影响交付的歧义说清楚
 
-把模糊需求收敛成可执行的 `ClarifiedRequirement`，让下游不靠猜测继续推进。
+从用户希望观察到的变化入手。复用已有需求、实例和验收编号，核实当前版本、受影响的角色和触发条件。
+只有讨论或要求澄清时，到结论为止，不自动进入方案、开发或写文件。
 
-## 适用场景
+## 什么时候问
 
-- 用户只有一句话或几句模糊描述，目标和边界还不清楚
-- 已有 PRD / issue / 聊天记录，但缺少关键输入，无法直接进入建模或技术方案
-- 需求涉及多个可能方向，需要先确定 scope / out-of-scope / success criteria
-- 只澄清用户要的结果。已有明确答案时复用，不重问，不自动启动建模或开发
+先找一对会导致不同结果的具体情形。现有材料能消除分歧就直接采用并注明依据。
+剩下的选择如果会改变核心行为、权限、范围、对外承诺或验收结果，说明差别，先问最关键的一项。
+可逆的细节保留为假设。缺少资料不等于需求方未决，先查获准访问的材料。
 
-## 必须材料
+举例，用户希望“导出筛选结果”。当筛选跨页时，导出本页和全部命中记录会得到不同文件。
+已有明确的跨页规则就沿用。若规则缺失且两种都合理，只确认这一区别，不重问已知条件。
 
-- 原始需求描述（用户原话、issue、PRD、会议纪要至少一种）
-- 已知约束：时间、平台、角色、依赖系统、合规要求（如有）
-- 现有上下文：相关页面、接口、流程、截图、代码位置（如有）
+## 交付
 
-若材料不完整，本 skill 的职责是显式暴露缺口，而不是替用户补完业务语义。
+日常回复按请求给结论、能区分成败的观察和仍需决定的事项即可。把已确认的事实、建议与未决点分开。
+保留原始排除项和必验项，不能为了方便实现而缩小范围，也不凭空增加排除项。
 
-## 执行步骤
+正式要求 `ClarifiedRequirement` 时用[交接模板](assets/templates/clarified-requirement.md)。
+每条验收信号写清初始条件、动作、预期和依据。目标、受影响者、边界、约束、触发及成功标准
+足以让下游决策时标 `Ready for downstream`。否则标 `Blocked`，写清哪项决策会受影响。
+在编排中把需用户决定的事项交主控汇总。
 
-1. **识别缺口**
-   - 先按以下维度扫描原始需求是否缺信息：`goal / actor / trigger / in-scope / out-of-scope / constraints / acceptance signals`
-   - 若 `goal / actors / in-scope / out-of-scope / acceptance signals / trigger / key constraints` 已清晰，且没有会改变主路径语义的阻塞项：可直接生成 `ClarifiedRequirement`
-   - 先查获准的材料。只要一个缺口会改变用户可见结果、数据边界、权限或交付范围，就需要澄清。无关字段注明不适用，不按空栏数量提问。
-
-2. **提出高杠杆问题**
-   - 只问最影响后续决策的问题，优先级：`目标` > `范围（含 out-of-scope）` > `触发条件` > `关键角色` > `成功标准` > `限制条件`
-   - 每轮只问一个最关键的问题，说明不同回答会改变什么。能从已有资料核实的事实不交给用户查。
-   - 问题必须具体，不问“还有什么补充吗”这类低信息量问题
-   - 无法交互时，明确缺少的角色或触发条件，把影响主路径的缺口列为阻塞。作为阶段执行者时返回主控，不自行联系用户。
-
-3. **整理需求基线**
-   - 基于用户回答和现有上下文，产出 `ClarifiedRequirement`
-   - 明确区分：
-      - **Facts**：用户已确认的信息
-      - **Assumptions**：为推进而暂定的前提
-      - **Blocking Questions**：仍阻塞下游推进的未决点
-      - **Open Questions**：仍待确认但不阻塞下游的未决点
-
-4. **判断可交付性**
-   - 若目标、角色、范围、`Out of Scope`、触发条件、成功标准、关键约束已清晰，且不存在会改变模块边界或核心行为的阻塞项：标记 `Ready for downstream`
-   - 若仍存在会改变模块边界或核心行为的未决点：标记 `Blocked`，并列出阻塞问题
-
-5. **交棒下游**
-   - 将接受条件写成“角色和初始条件 → 动作 → 可观察结果”，保留原编号及依据。若有相邻但应排除的情况，写清边界。
-   - 例如“团队可见”需确认访客是否在内。未确认时列为阻塞，不直接假设全员可见。
-   - 只做澄清时在对话交付即可。只有既有任务包含下一阶段且输入就绪时，才将基线交回调用方。
-
-## 产物与格式
-
-### 主要产物
-
-- **ClarifiedRequirement**：使用 `assets/templates/clarified-requirement.md`
-
-### 模板
-
-模板单一真源：`assets/templates/clarified-requirement.md`
-
-关键字段：
-
-- `Goal`
-- `Actors`
-- `Trigger`
-- `In Scope`
-- `Out of Scope`
-- `Constraints`
-- `Acceptance Signals`
-- `Facts`
-- `Assumptions`
-- `Blocking Questions`
-- `Open Questions`
-- `Status: Ready for downstream | Blocked`
-
-Golden examples：见 `references/golden-examples.md`
-
-### 验收标准
-
-- 下游看到产物后，能判断是否可以进入 `modeling-first`
-- 下游看到产物后，能判断是否可以进入 `spec-driven-dev`
-- 产物中没有把“事实”和“假设”混写
-- `Blocked` 状态必须说明阻塞点，不允许只写“信息不足”
-
-## 质量门槛
-
-> 遵循全局上下文中的“代码质量基础规范”
-
-### 本 skill 特定检查
-
-- [ ] 所有问题都直指后续决策所需信息，而非泛泛追问
-- [ ] `Goal / Actors / Trigger / In Scope / Out of Scope / Acceptance Signals / Constraints` 七项齐全
-- [ ] `Trigger` 明确可见，不隐藏在 `Facts` 中
-- [ ] `Facts / Assumptions / Open Questions` 三类信息明确分栏
-- [ ] `Blocking Questions` 与非阻塞 `Open Questions` 明确区分
-- [ ] `Out of Scope` 只列真实边界或可预见的误解。没有额外排除项时明确写明，不虚构限制。
-- [ ] 若状态为 `Ready for downstream`，下游无需再靠猜测补全主路径语义
-
-## 验证方式
-
-> 遵循全局上下文中的“验证方式通用流程”
-
-### 本 skill 特定验证
-
-1. 让阅读者回答：是否知道本次到底要解决什么问题？
-2. 让阅读者回答：是否知道本次明确不做什么？
-3. 让阅读者回答：是否知道还缺什么信息、这些缺口是否阻塞建模？
-4. 若 1-3 中任一回答为否，说明澄清产物仍不够清晰
-
-## 反模式合集
-
-> 本节用 ✗/✓ 对照列出**使用本 skill 时**容易出错的方式。LLM 对反例敏感度高于正例——单纯说"应该 X"不如说"不要 Y，因为 Z"。
-
-✗ **Open questions 自己拍 + "我倾向 X"**（如：`Q1: 是否要 fuzzy match? 我倾向不做。`）
-为什么错：引导式提问，用户容易"嗯，你看着办"附和，结果在错前提上推进。
-✓ 陈述疑问，等用户答；不带个人倾向。Open / Blocking 都按这条。
-
-✗ **为了填满模板，虚构未讨论的排除条件**
-一条明确限制比三条猜测更有用。把影响范围的未决点放回问题栏。
-
-✗ **把 solution 写进 Goal**（如 `Goal: 加个 search bar`）
-为什么错："加个 search bar" 是 solution，"用户 30s 找不到旧文档" 才是 problem。Goal 写 solution，下游 spec 就被 lock 在某种实现上。
-✓ Goal 描述用户/业务问题，不掺技术方案。技术选型留给 tech-spec。
-
-✗ **Facts 和 Assumptions 混写**
-为什么错：下游分不清哪些是确认事实、哪些是为推进而暂定，会把假设当事实使用，错误前提扩散。
-✓ 严格分栏——Facts 必须有用户明确确认背书。
-
-✗ **Blocking 与非 Blocking Open Questions 不分**
-为什么错：下游不知道哪些必须解才能推进、哪些可以异步处理，会把所有 open 都当阻塞或都跳过。
-✓ 阻塞下游主路径的进 Blocking Questions，不阻塞的进 Open Questions。
-
-## 不覆盖范围
-
-- 不负责领域建模、状态机建模、流程建模
-- 不负责 Epic plan 或模块拆解
-- 不负责技术文档、测试用例、实现代码
-- 不替代产品决策；遇到真实业务语义分叉必须升级给用户
-
-## 覆盖声明
-
-无
-
-## 引用资料
-
-- `assets/templates/clarified-requirement.md` — 标准产物模板
-- `references/clarification-checklist.md` — 澄清维度与提问优先级清单
-- `references/golden-examples.md` — `Ready` / `Blocked` 示例产物
+有争议时查[判断示例](references/clarification-checklist.md)或[交接示例](references/golden-examples.md)。

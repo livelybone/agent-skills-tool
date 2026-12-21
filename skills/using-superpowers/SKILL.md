@@ -2,7 +2,7 @@
 name: using-superpowers
 description: 多个 Skill 都像能做、需要选择流程或排查误触发时，按交付目标选最小路径。简单问答、进度和明确单阶段直接处理。
 metadata:
-  version: 1.0.0
+  version: 1.1.0
 ---
 
 # 选择适用的技能
@@ -45,7 +45,7 @@ metadata:
 
 使用宿主提供的技能入口。没有专用工具时，从可信安装目录读取对应 `SKILL.md`，
 按需加载其相对路径下的参考或脚本，先核实同名版本、工作区和工具可用性。
-缺少强制依赖时不声称完成。只为调用一个技能无需修改客户端配置或启用新执行者。
+若同名入口冲突，按宿主优先级核实一个来源，避免拼接新旧规则。缺少强制依赖时不声称完成。只为调用一个技能无需修改客户端配置或启用新执行者。
 
 平台对照仅供按需查询，以当前客户端实际提供的能力为准。
 [Codex](references/codex-tools.md) · [Copilot CLI](references/copilot-tools.md) · [Gemini CLI](references/gemini-tools.md)

@@ -35,7 +35,7 @@
 2. **必备章节齐全**：`Source Spec / Source Tests / Source Models / Baseline Failures / Changed Files / Spec Completeness Matrix / Upstream Coverage Matrix / Validation / Blockers / Unfinished Items / Residual Risks` 是否全部存在且内容实质？
    - 齐全 → 通过
    - 缺项或仅占位 → 标注 `[Critical][交付模板项缺失]`，列出缺失字段
-3. **Baseline 测试运行合规**：Baseline 已在实现前执行？是否区分了"范围内失败（必须消除）"与"范围外失败（预存在问题）"？是否存在 baseline 就全绿但仍宣告 Delivered 的情况（应回退 test-design）？
+3. **Baseline 测试运行合规**：Baseline 已在实现前执行？是否区分了"范围内失败（必须消除）"与"范围外失败（预存在问题）"？若基线已绿，能否区分已有行为、未收集或漏断言？缺必要红测时不得把原有行为当作新增交付。
    - 合规 → 通过
    - 未跑 / 未区分 / baseline 全绿仍交付 → 标注 `[Critical][Baseline 缺失或异常]`
 4. **范围内验证全通过**：`Validation` 节列出的测试 / typecheck / lint / build 命令是否都通过？任一失败即不得 `Delivered`

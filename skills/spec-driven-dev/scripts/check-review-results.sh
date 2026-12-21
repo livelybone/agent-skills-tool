@@ -231,7 +231,9 @@ validate_review_value() {
     if [[ "$review_policy" == "manual-only" && "$required" -gt 1 ]]; then
       required=1
     fi
-    if [[ "$worker_policy" == "orchestrator-only" && "$required" -gt 0 ]]; then
+    # The worker policy only controls native subagents. A cross-agent
+    # review remains mandatory when its own runner is authorized.
+    if [[ "$worker_policy" == "orchestrator-only" && "$required" -eq 1 ]]; then
       required=0
     fi
   fi

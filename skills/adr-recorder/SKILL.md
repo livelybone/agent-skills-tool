@@ -2,7 +2,7 @@
 name: adr-recorder
 description: 判断已定架构取舍是否值得写 ADR，或按要求起草、更新取代关系。讨论备选方案、只问概念或尚未决定时不自动建档。
 metadata:
-  version: 0.2.0
+  version: 0.3.0
   tags: [adr, architecture-decision, irreversibility]
 ---
 
@@ -27,7 +27,7 @@ metadata:
 ## 起草与批准
 
 1. **核实素材**。正式起草前按 [三条件细则](references/three-condition-gate.md) 核对具体证据。
-   核实决定、备选及其被否决的理由。只允许对话输出时交付草稿并说明未落盘、未运行脚本。
+   核实已选方案与实际被否决的选项及理由，无需凑备选数量。只允许对话输出时交付草稿并说明未落盘、未运行脚本。
 2. **检查候选**。在允许写入的临时位置准备 [模板](templates/adr.template.md) 的 frontmatter。
    运行 `bash "$SKILL_DIR/scripts/check-adr-conditions.sh" "$DRAFT"`。`SKILL_DIR` 为本技能目录。
    必须退出 0 且三项均 PASS。脚本只筛查非空与占位符，材料真实性与取舍须独立核实。

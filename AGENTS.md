@@ -34,6 +34,10 @@
 - 改动 [Figma 导出](skills/figma-export/SKILL.md) 或 [Tinify](skills/tinify/SKILL.md) 时运行相应的离线测试。
   `bash tests/integration/skills/figma-export/scripts/export.test.sh` 隔离网络和压缩器，
   `python3 -I -B skills/tinify/scripts/compress.test.py` 模拟 API。这些测试无需真实密钥或上传设计。
+- 改动评审协议时运行 `bash tests/integration/skills/multi-agent-loop/scripts/run_agent.test.sh`。
+  该测试使用离线替身，不会启动真实代理。另跑 `bash skills/spec-driven-dev/scripts/check-review-results.sh --self-test`。
+- 改动可视化工具时运行 `python3 -B tests/integration/skills/brainstorming/scripts/start-server.test.py`，
+  仅在本机回环地址启动测试预览。
 - 未显式配置linting
 
 ## 重要的注意事项和非明显模式

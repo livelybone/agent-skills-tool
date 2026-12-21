@@ -2,7 +2,7 @@
 name: modeling-first
 description: 新实体、关系、派生值或状态变化影响实现时，找出最小模型与可检验约束。已有规则能解释的小修、纯文案和机械改动无需建模。
 metadata:
-  version: 0.6.0
+  version: 0.7.0
   tags: [modeling, design, architecture]
 ---
 
@@ -13,7 +13,7 @@ metadata:
 
 ## 日常使用
 
-按需检查，能决定实现与测试就停。
+按需检查，能决定实现与测试就停。约束难判时参考[不变量示例](references/steps/step-c.md)。
 
 - 谁拥有状态，什么决定对象身份？删除、重试、并发或恢复后哪些关系仍要成立？
 - 哪些值由别的事实算出？让调用方只提供独立输入，避免两个地方各存一份可冲突的真相。

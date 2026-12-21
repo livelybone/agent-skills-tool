@@ -70,7 +70,8 @@ orchestrator 在写 `StageHandoff` 时派生档位，并写入 `Review Executor`
   - 命中规则 3–4 的阶段：降为 `subagent`。
   - 命中规则 1（Epic Plan 审查）或规则 2（`Assurance = Strict`）：**不得降档**，必须停为
     `blocked:missing-cross-agent-authorization` 或升级给用户。
-- `Worker Execution Policy = orchestrator-only` 时不得使用 `subagent`；该档降为 `self`。
+- `Worker Execution Policy = orchestrator-only` 只排除原生 `subagent`。若当前要求为 `subagent`，该档降为 `self`。
+  已获授权且需要 `cross-agent` 时保持该档。主控自做内容不能替代外部审查。明确要求独立的任务不得降为自审。
 - **宿主平台没有可用 subagent 时，Orchestrator 必须把 `Worker Execution Policy` 写成
   `orchestrator-only`**，再按上一条降档。不存在「policy 写 `subagent-allowed`、实际用 `self`」
   的第三条路径——机械校验只能看到 checkpoint 上的 policy 字段，看不到平台事实；留一条
@@ -120,7 +121,7 @@ worker skill 不经 orchestrator 被直接调用时，`StageHandoff` 不存在�
 1. 当前请求或适用的项目级指令明确要求本次或此类审查使用 `subagent` / `cross-agent` 时，
    使用指定档位；一般性授权不构成指定。
 2. 未明确指定时固定使用 `self`；不得根据 Complexity、Risk、平台能力或“更强保障”自行提档。
-3. 明确指定的执行器不可用或不满足授权约束时，按上一节的降档 / 阻塞规则处理并留痕。
+3. 明确要求的独立性或指定执行器无法满足时，报告阻塞。只有原约定允许降档时才可按上节调整并留痕。
 4. `self` 仍须使用同一份审查 prompt、逐条裁决 findings 并修复；默认自审不等于跳过审查。
 
 ## worker 侧执行契约
@@ -128,16 +129,11 @@ worker skill 不经 orchestrator 被直接调用时，`StageHandoff` 不存在�
 worker 收到 `Review Executor` 后：
 
 1. 按本 skill 自己的 `prompts/*-review.md` 组织审查指令，不改写审查项。
-2. `cross-agent` 档按 `multi-agent-loop` 协议执行；轮次、收敛、裁决、升级边界完全由
-   `multi-agent-loop` 定义，本文件不复述，也不添加默认轮数。
-   **角色归属**：此时 worker 自己就是 `multi-agent-loop` 协议里的 **controller**——被拉起的
-   runner 子进程是 agent，worker 是指挥它的那一方。该协议加在 controller 头上的全部义务
-   由 worker 承担：每轮读完 `agent-output.md` 必须逐条独立重评并写 `agent-judgment.md`
-   （含 `propagation-check:` 与 `loop-decision:` 尾行），有真 Major 必须启动验证轮，且
-   **不得写 `agent-status.txt`**（该文件由 runner 独占，审查结论写 `loop-decision:` 行）。
-   注意术语区分：`multi-agent-loop` 的 controller ≠ 本 skill 的 orchestrator；`cross-agent`
-   档下前者由 worker 扮演，与 orchestrator 无关。
-3. `subagent` / `self` 档只跑单轮，逐条裁决后修复，修复完成即收敛。
+2. `cross-agent` 由有派工权且符合宿主层级的主控按 `multi-agent-loop` 组织。无权派生的 worker
+   提交待审产物及其版本，不得调用 runner、代写结论或自签。主控逐轮复核，保存 `agent-judgment.md`，
+   `agent-status.txt` 只由 runner 写入。轮数、收敛和复核见该技能。
+3. `subagent` / `self` 档按指定方式审查并复核修复结果。需要再次独立复核时遵守原独立性要求。
+
 4. 审查纪律对三档一致：审查基准仅限该 prompt「输入」节列出的材料；无法锚定到输入材料
    的发现一律按 `[Info]` 处理，不得据此触发修复或上游回退；修复不得超出被审查产物原有
    的 Scope / 需求 baseline。
@@ -145,7 +141,7 @@ worker 收到 `Review Executor` 后：
 
 ## StageResult 审查字段（机械门禁的证据源）
 
-orchestrator 不再亲自执行内容阶段审查，因此**唯一的审查证据来自 worker 自报**。
+`StageResult` 定位证据。主控对照实际执行者、轮次、版本和原始审查记录核验，路径存在或自报通过不足以证明独立性。
 `StageResult` 必须包含：
 
 ```markdown

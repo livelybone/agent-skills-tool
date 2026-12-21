@@ -40,10 +40,10 @@
 - `none`
 **Notes**:
 - `<short routing summary; facts only — no recommended approach / trade-off matrix / leading questions for the worker>`
-- `Worker Execution Policy = subagent-allowed` 时，内容阶段 worker 必须作为 subagent /
-  Task 加载 Target Worker skill，并返回 blockers；不得直接与用户交互，不得自行裁决 gate。
-- `Worker Execution Policy = orchestrator-only` 时，只有 workflow 明确允许 inline 的阶段才可
-  继续；否则必须回到 checkpoint 记录 blocker。
+- 内容默认可由主控直接完成。`subagent-allowed` 允许按需委派，`orchestrator-only` 排除原生子代理。
+  只记录本次实际的 Execution Mode。明确要求独立执行而条件不足时报告阻塞。
+- 获准委派时只传本阶段范围、材料和约束。执行者按 Target Worker 执行，返回阻塞项，不代替主控联系用户或批准交付。
+  内容委派与审查分开判断，主控自做内容不取消独立审查。
 - `Input Signature` 的输入清单与计算规则见 `guides/reuse.md`；worker 必须把同一签名复制到
   StageResult。
 - `Review Executor` 由 orchestrator 按 `guides/review.md` 的派生规则计算，指明本阶段

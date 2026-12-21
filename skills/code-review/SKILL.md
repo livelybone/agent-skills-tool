@@ -2,7 +2,7 @@
 name: code-review
 description: 只读评审代码、PR、MR、提交或工作区改动，定位新增回归、契约破坏与测试盲区。复审重放原反例。只要业务放行时用 validation。
 metadata:
-  version: 0.3.0
+  version: 0.4.0
   tags: [review, correctness, regression, duplication]
 ---
 
@@ -81,16 +81,4 @@ git ls-files --others --exclude-standard -z
 仅在明确要求重复检测或结构分析且允许扫描和写报告时，按
 [结构检查指引](references/review-guide.md) 复核候选。保留意图相同但写法不同的检查，
 核对冗余实体、派生字段、模块边界与复杂度。重复行数本身不构成阻断。
-
-```sh
-# 在目标仓库运行，变量指向本 Skill 的安装目录。只看本地时指定 HEAD。
-bash "$CODE_REVIEW_SKILL_DIR/scripts/detect-clones.sh" --scope=diff --base=HEAD
-bash "$CODE_REVIEW_SKILL_DIR/scripts/detect-clones.sh" --scope=diff --base=origin/main
-bash "$CODE_REVIEW_SKILL_DIR/scripts/detect-clones.sh" --scope=full --path=src
-```
-
-依赖 Git、Node.js 18+ 与本地可用的 jscpd。`diff` 按分支、索引、工作树及未跟踪文件的路径并集筛选，
-实际扫描磁盘上的当前内容。仅索引、已删除文件和指定历史快照须另查，不能以此证明其内容覆盖。
-`--path` 限制整个扫描目录。成功后看 `.code-review/clones-report.json` 的 `duplicates`，
-`statistics` 仍是完整扫描口径。无可扫描文件、工具不可用或报告无效时说明限制，不能声称零重复。
-只读时不运行写报告的脚本。需要归档时按约定路径写，未指定路径可用 `.code-review/review-report.md`。
+脚本会写入报告。只读时直接查指定版本，命令和统计口径见上述指引。

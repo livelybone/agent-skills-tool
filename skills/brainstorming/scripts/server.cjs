@@ -115,7 +115,7 @@ function wrapInFrame(content) {
 
 function getNewestScreen() {
   const files = fs.readdirSync(CONTENT_DIR)
-    .filter(f => f.endsWith('.html'))
+    .filter(f => f.endsWith('.html') && fs.lstatSync(path.join(CONTENT_DIR, f), { throwIfNoEntry: false })?.isFile())
     .map(f => {
       const fp = path.join(CONTENT_DIR, f);
       return { path: fp, mtime: fs.statSync(fp).mtime.getTime() };
@@ -145,7 +145,7 @@ function handleRequest(req, res) {
   } else if (req.method === 'GET' && req.url.startsWith('/files/')) {
     const fileName = req.url.slice(7);
     const filePath = path.join(CONTENT_DIR, path.basename(fileName));
-    if (!fs.existsSync(filePath)) {
+    if (!fs.lstatSync(filePath, { throwIfNoEntry: false })?.isFile()) {
       res.writeHead(404);
       res.end('Not found');
       return;
@@ -166,6 +166,7 @@ const clients = new Set();
 
 function handleUpgrade(req, socket) {
   const key = req.headers['sec-websocket-key'];
+  if (req.headers.origin !== 'http://' + req.headers.host) { socket.destroy(); return; }
   if (!key) { socket.destroy(); return; }
 
   const accept = computeAcceptKey(key);
@@ -229,8 +230,9 @@ function handleMessage(text) {
     console.error('Failed to parse WebSocket message:', e.message);
     return;
   }
+  if (!event || typeof event !== 'object' || Array.isArray(event)) return;
   touchActivity();
-  console.log(JSON.stringify({ source: 'user-event', ...event }));
+  console.log(JSON.stringify({ ...event, source: 'user-event' }));
   if (event.choice) {
     const eventsFile = path.join(STATE_DIR, 'events');
     fs.appendFileSync(eventsFile, JSON.stringify(event) + '\n');
@@ -260,6 +262,9 @@ const debounceTimers = new Map();
 // ========== Server Startup ==========
 
 function startServer() {
+  if (!['127.0.0.1', 'localhost', '::1'].includes(HOST) && process.env.BRAINSTORM_ALLOW_NONLOCAL !== '1') {
+    throw new Error('Non-loopback preview requires explicit permission');
+  }
   if (!fs.existsSync(CONTENT_DIR)) fs.mkdirSync(CONTENT_DIR, { recursive: true });
   if (!fs.existsSync(STATE_DIR)) fs.mkdirSync(STATE_DIR, { recursive: true });
 
@@ -298,7 +303,19 @@ function startServer() {
   });
   watcher.on('error', (err) => console.error('fs.watch error:', err.message));
 
+  // The server handles its own stop request. A stale PID must never target another process.
+  const pidFile = path.join(STATE_DIR, 'server.pid');
+  const stopPath = path.join(STATE_DIR, 'stop-request');
+  let stopping = false;
+  const stopTimer = setInterval(() => {
+    if (fs.existsSync(stopPath)) shutdown('session ended');
+  }, 200);
+  stopTimer.unref();
+
   function shutdown(reason) {
+    if (stopping) return;
+    stopping = true;
+    clearInterval(stopTimer);
     console.log(JSON.stringify({ type: 'server-stopped', reason }));
     const infoFile = path.join(STATE_DIR, 'server-info');
     if (fs.existsSync(infoFile)) fs.unlinkSync(infoFile);
@@ -308,7 +325,12 @@ function startServer() {
     );
     watcher.close();
     clearInterval(lifecycleCheck);
-    server.close(() => process.exit(0));
+    for (const socket of clients) socket.destroy();
+    server.close(() => {
+      if (fs.existsSync(pidFile)) fs.unlinkSync(pidFile);
+      process.exit(0);
+    });
+    server.closeAllConnections?.();
   }
 
   function ownerAlive() {
@@ -337,6 +359,7 @@ function startServer() {
   }
 
   server.listen(PORT, HOST, () => {
+    fs.writeFileSync(pidFile, String(process.pid) + '\n', { flag: 'wx', mode: 0o600 });
     const info = JSON.stringify({
       type: 'server-started', port: Number(PORT), host: HOST,
       url_host: URL_HOST, url: 'http://' + URL_HOST + ':' + PORT,

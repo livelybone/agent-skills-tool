@@ -1,56 +1,32 @@
 #!/usr/bin/env bash
-# Stop the brainstorm server and clean up
-# Usage: stop-server.sh <session_dir>
-#
-# Kills the server process. Only deletes session directory if it's
-# under /tmp (ephemeral). Persistent directories (.superpowers/) are
-# kept so mockups can be reviewed later.
-
-SESSION_DIR="$1"
-
-if [[ -z "$SESSION_DIR" ]]; then
-  echo '{"error": "Usage: stop-server.sh <session_dir>"}'
+# Stop only the preview that owns this session. No arbitrary signals or project deletion.
+set -eu
+umask 077
+session=${1:-}
+if [[ -z "$session" || -L "$session" || -L "$session/state" || ! -O "$session" || ! -O "$session/state" ]]; then
+  echo '{"error":"Expected the original session directory"}' >&2
   exit 1
 fi
-
-STATE_DIR="${SESSION_DIR}/state"
-PID_FILE="${STATE_DIR}/server.pid"
-
-if [[ -f "$PID_FILE" ]]; then
-  pid=$(cat "$PID_FILE")
-
-  # Try to stop gracefully, fallback to force if still alive
-  kill "$pid" 2>/dev/null || true
-
-  # Wait for graceful shutdown (up to ~2s)
-  for i in {1..20}; do
-    if ! kill -0 "$pid" 2>/dev/null; then
-      break
-    fi
-    sleep 0.1
-  done
-
-  # If still running, escalate to SIGKILL
-  if kill -0 "$pid" 2>/dev/null; then
-    kill -9 "$pid" 2>/dev/null || true
-
-    # Give SIGKILL a moment to take effect
-    sleep 0.1
-  fi
-
-  if kill -0 "$pid" 2>/dev/null; then
-    echo '{"status": "failed", "error": "process still running"}'
-    exit 1
-  fi
-
-  rm -f "$PID_FILE" "${STATE_DIR}/server.log"
-
-  # Only delete ephemeral /tmp directories
-  if [[ "$SESSION_DIR" == /tmp/* ]]; then
-    rm -rf "$SESSION_DIR"
-  fi
-
-  echo '{"status": "stopped"}'
-else
-  echo '{"status": "not_running"}'
+dir=$(cd -- "$session" && pwd -P)
+if [[ ! "${dir##*/}" =~ ^brainstorm-[A-Za-z0-9]{8}$ ]]; then
+  echo '{"error":"Invalid preview directory"}' >&2
+  exit 1
 fi
+state="$dir/state"
+if [[ ! -f "$state/server.pid" ]]; then
+  echo '{"status":"not_running"}'
+  exit 0
+fi
+# mkdir never follows a pre-existing link.
+if ! mkdir "$state/stop-request" 2>/dev/null && [[ ! -d "$state/stop-request" ]]; then exit 1; fi
+for _ in {1..30}; do
+  if [[ ! -e "$state/server.pid" && -f "$state/server-stopped" ]]; then
+    # Only the private, randomly named session directly under /tmp is disposable.
+    if [[ "${dir%/*}" == "$(cd /tmp && pwd -P)" ]]; then rm -rf -- "$dir"; fi
+    echo '{"status":"stopped"}'
+    exit 0
+  fi
+  sleep 0.1
+done
+echo '{"error":"No stop acknowledgement. Session retained."}' >&2
+exit 1

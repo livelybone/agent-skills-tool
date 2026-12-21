@@ -2,7 +2,7 @@
 name: spec-driven-dev
 description: 用户或项目明确要求从需求到验收交付时使用。根据风险补齐缺口，默认可单人完成。只问做法、只做一个阶段或小修不自动启动。
 metadata:
-  version: 6.0.0
+  version: 7.0.0
   tags: [spec-driven, orchestration, development-process]
 ---
 
@@ -78,4 +78,5 @@ metadata:
   [复用或恢复](guides/reuse.md)先核签名与授权，保留同一基线的返工历史，输入变化只使相关证据失效。
 - Epic 校验 `scripts/check-plan-structure.sh`，引用模型时按[持久矩阵](guides/upstream-coverage.md)执行
   `scripts/check-upstream-coverage.sh`。完成前运行 `scripts/check-review-results.sh`，另核实记录内容与实际独立性。
-  第 10 步运行 `scripts/check-delivery.mjs`，评审和全部必验场景均通过才收口。同一基线自动跨阶段返工最多两次。
+  第 10 步按[交付记录](guides/delivery.md#记录与运行)运行 `scripts/check-delivery.mjs`，独立核对观察来源。
+  仅有完成声明或缺同版记录时为 UNKNOWN。评审和全部必验均通过才收口。同一基线自动跨阶段返工最多两次。

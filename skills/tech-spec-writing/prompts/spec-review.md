@@ -33,7 +33,7 @@
    - 若为 `N/A`：是否有理由说明，且需求确实未引入新领域信息？
    - 合规 → 通过
    - 虚假引用 / scenario 非法 / 文件不存在 → 标注 `[Critical][虚假上游引用]`
-   - `N/A` 但需求明显引入新领域信息 → 标注 `[Critical][应建模但未建模]`（处置由调用方按 `SKILL.md` 步骤 6 分流为 `Upstream Blocker: modeling`，审查员不直接要求调用上游 skill）
+   - `N/A` 但需求明显引入新领域信息 → 标注 `[Critical][应建模但未建模]`（处置由调用方按 `SKILL.md` 的正式交接规则分流为 `Upstream Blocker: modeling`，审查员不直接要求调用上游 skill）
 3. **Rules / States / Interfaces 的上游追溯**：每条 `Rules`、`States`、`State Transitions`、`Non-Functional Constraints` 是否都能追溯到 requirement baseline、plan 或 Upstream Models 中的具体锚点（或显式说明是 spec 内新定义的派生规则）？
    - 能追溯或有合理说明 → 通过
    - 凭空新造、无依据、或和上游冲突 → 标注 `[Critical][凭空规则]` 或 `[Major][上游冲突]`

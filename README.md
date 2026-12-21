@@ -56,6 +56,16 @@ agent-skills-tool -r my-skill /path/to/project
 请同时安装所用的阶段技能、`code-review` 和 `validation`。Strict 还需获准使用 `multi-agent-loop` 做独立审查。
 [交付规则](skills/spec-driven-dev/guides/delivery.md)说明第 10 步如何核对版本、处理缺证与恢复返工。
 
+从 `spec-driven-dev` 7 开始，正式交付检查的第 4 个参数是来自可信观察者的独立记录索引。
+缺少索引的旧调用保留诊断能力，结论为 UNKNOWN。报告里的路径、文字或退出码不能独立证明验收成功。
+升级前按[记录格式](skills/spec-driven-dev/guides/delivery.md#记录与运行)核对来源和同一版本的失败记录。
+
+[multi-agent-loop](skills/multi-agent-loop/references/run.md) 4 使用新的只读任务模板，最多三轮。
+历史任务保留原记录。新任务按新模板生成，不能用重命名或参数跳过审查。
+内容委派和独立审查分别核对授权。要求只能读取指定目录时，须用外层隔离并验证边界。
+[本地预览](skills/brainstorming/visual-companion.md)默认仅本机可见。
+新版本停止脚本要求当前会话回执，升级前先正常结束旧预览。
+
 [figma-export](skills/figma-export/SKILL.md) 仅处理本次选中并成功下载的资源。
 只导出时调用 `export.sh` 的前三个参数。第四个参数会启用外部压缩，只有获准向
 [Tinify](skills/tinify/SKILL.md) 传送对应图片时才提供。两者均由脚本在本机读取所需密钥。

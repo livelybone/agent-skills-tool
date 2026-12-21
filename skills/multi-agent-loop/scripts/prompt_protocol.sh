@@ -16,16 +16,15 @@ prompt_protocol_trim() {
 
 prompt_protocol_parse_placeholder_values() {
   local placeholder_line="$1"
-  local -n out_values="$2"
   local raw_values inner raw_value
 
   inner="${placeholder_line#*<}"
   inner="${inner%>}"
 
   IFS='|' read -r -a raw_values <<< "$inner"
-  out_values=()
+  PROMPT_PROTOCOL_ALLOWED_TYPES=()
   for raw_value in "${raw_values[@]}"; do
-    out_values+=("$(prompt_protocol_trim "$raw_value")")
+    PROMPT_PROTOCOL_ALLOWED_TYPES+=("$(prompt_protocol_trim "$raw_value")")
   done
 }
 
@@ -55,7 +54,11 @@ prompt_protocol_load_template() {
     return 1
   fi
 
-  mapfile -t PROMPT_PROTOCOL_TEMPLATE_LINES < "$PROMPT_PROTOCOL_TEMPLATE_FILE"
+  # Bash 3.2 (macOS) has neither mapfile nor namerefs.
+  PROMPT_PROTOCOL_TEMPLATE_LINES=()
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    PROMPT_PROTOCOL_TEMPLATE_LINES+=("$line")
+  done < "$PROMPT_PROTOCOL_TEMPLATE_FILE"
 
   PROMPT_PROTOCOL_TYPE_INDEX=-1
   PROMPT_PROTOCOL_INSTRUCTION_INDEX=-1
@@ -108,7 +111,7 @@ prompt_protocol_load_template() {
     return 1
   fi
 
-  prompt_protocol_parse_placeholder_values "$PROMPT_PROTOCOL_TYPE_PLACEHOLDER" PROMPT_PROTOCOL_ALLOWED_TYPES
+  prompt_protocol_parse_placeholder_values "$PROMPT_PROTOCOL_TYPE_PLACEHOLDER"
   PROMPT_PROTOCOL_TEMPLATE_LOADED=1
 }
 
@@ -287,7 +290,11 @@ prompt_protocol_validate_prompt_file() {
     return 1
   fi
 
-  mapfile -t prompt_lines < "$prompt_file"
+  local text_line
+  prompt_lines=()
+  while IFS= read -r text_line || [[ -n "$text_line" ]]; do
+    prompt_lines+=("$text_line")
+  done < "$prompt_file"
   # Normalize CRLF: drop trailing \r so editors/tools that write Windows line
   # endings don't cause spurious "value not allowed" style failures.
   local _i
@@ -477,13 +484,9 @@ prompt_protocol_validate_prompt_file() {
     return 1
   fi
 
-  local -A severity_level_counts=()
-  for severity_level in "${severity_levels_seen[@]}"; do
-    severity_level_counts["$severity_level"]=$((${severity_level_counts["$severity_level"]:-0} + 1))
-  done
   local distinct_levels=0
   for severity_level in "${PROMPT_PROTOCOL_SEVERITY_LEVELS[@]}"; do
-    if [[ -n "${severity_level_counts[$severity_level]:-}" ]]; then
+    if [[ " ${severity_levels_seen[*]-} " == *" $severity_level "* ]]; then
       distinct_levels=$((distinct_levels + 1))
     fi
   done

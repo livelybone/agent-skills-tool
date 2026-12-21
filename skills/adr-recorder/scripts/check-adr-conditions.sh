@@ -12,7 +12,7 @@
 #     三字段非空,且不仅含模板占位符(< / TODO / 反例: 等空话)
 #
 # 承载:
-#   skills/adr-recorder/SKILL.md §3.1 Gate 步骤
+#   见 SKILL.md 的“起草与批准”及 references/three-condition-gate.md
 #   Invariant.AdrRecorderSkill.1(三条件 AND gate)
 
 set -euo pipefail

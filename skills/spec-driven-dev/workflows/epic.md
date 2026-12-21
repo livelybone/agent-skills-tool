@@ -170,14 +170,9 @@ Epic 场景继承 Standard / Auto 的通用模式语义；本节只列 Epic 特�
 
 - **Interaction = Auto**：不等待普通人工 gate，不改变 Review Executor 档位。
 - **Interaction = Standard**：保留各 content 阶段人工 gate，不改变 Review Executor 档位。
-- **Assurance = Strict**：步骤 3 / 6 / 7 / 8 / 9 的审查全部派生为 `cross-agent`；走豁免时步骤 4 同样 `cross-agent`。**全部不可降档**，缺少授权必须阻塞或升级。
-- **Assurance = Adaptive**：
-  - 步骤 3 的建模审查按 Complexity 派生档位；走豁免时步骤 4 恒定不低于 `subagent`（宿主无可用 subagent 时可降为 `self` 并留痕——本条位于 Adaptive 小节，Strict 见上）。
-  - 步骤 6 恒定 `cross-agent` 且不可降档。
-  - 步骤 7 按模块 Complexity 派生档位。
-  - 步骤 8 / 9 按模块 Complexity 派生，High Risk 时强制 `cross-agent`。
-- `Review Runner Policy = manual-only` 时命中 `cross-agent` 的阶段降为 `subagent` 并留痕；
-  不可降档的两项——`Assurance = Strict` 的所有阶段与步骤 6——必须阻塞或升级。
+- 按[审查规则](../guides/review.md#档位派生规则)分别判断每个阶段，步骤 7–9 取当前模块的复杂度、风险。
+  Plan Review 和 Strict 的所有审查必须是 `cross-agent`，无法执行就阻塞。
+  主控亲自做内容不代表取消已获准的独立审查，禁止派生的执行者把待审内容交回主控。
 
 ## Decision Log 补充
 

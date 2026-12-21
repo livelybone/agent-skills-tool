@@ -209,6 +209,20 @@ run_case "orchestrator-only downgrades exemption to self" 0 "$(as_exemption "$(m
   standard adaptive orchestrator-only manual-only single-module Trivial Normal \
   single/modeling "$(review_line single/modeling "self:$INLINE")")")" || ((failures++))
 
+# Content delegation and external review are independent permissions.
+for stage in test-design-and-implementation feature-implementation; do
+  for complexity in Trivial Simple Medium Complex; do
+    for assurance in adaptive strict; do
+      run_case "$assurance $complexity $stage: external review cannot become self" 3 "$(make_checkpoint \
+        auto "$assurance" orchestrator-only cross-agent-allowed single-module "$complexity" High \
+        "single/$stage" "$(review_line "single/$stage" "self:$INLINE")")" || ((failures++))
+      run_case "$assurance $complexity $stage: controller can receive external review" 0 "$(make_checkpoint \
+        auto "$assurance" orchestrator-only cross-agent-allowed single-module "$complexity" High \
+        "single/$stage" "$(review_line "single/$stage" "cross-agent:$JUDGMENT")")" || ((failures++))
+    done
+  done
+done
+
 # --- format and pairing -------------------------------------------------------
 
 run_case "rejects legacy executed value" 3 "$(make_checkpoint \

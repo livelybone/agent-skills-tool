@@ -126,7 +126,7 @@
 
 ## 4. Invariants
 
-每个实体**至少一条**，或显式写明"**无不变量**"及理由。写成可验证条件（谓词），不要写"应该"、"一般"。**每条不变量必须带 `<!-- anchor: Invariant.<Subject>.<N> -->` 标记**（N 为该 Subject 下的序号，从 1 开始）。
+正式交接为每个实体记录实际约束。没有本单元负责的约束时，按下例写明“无不变量”及理由。写成可验证条件（谓词），不要写"应该"、"一般"。**每条不变量必须带 `<!-- anchor: Invariant.<Subject>.<N> -->` 标记**（N 为该 Subject 下的序号，从 1 开始）。
 
 > `<Subject>` 在 `domain/` / `ui/` / `state-machine/` 单元中通常是实体名（`Entity.X` 对应 `Invariant.X.<N>`）；在 `process/` 单元中可以是 `Process` 或被引用的实体名；在 `components/` 单元中通常是组件名。详见 `../references/anchors.md`。
 

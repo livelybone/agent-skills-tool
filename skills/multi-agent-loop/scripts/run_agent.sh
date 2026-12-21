@@ -1,25 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/prompt_protocol.sh"
 
 DETACH_MODE="none"
 PREPARED_STATUS_FILE=0
-SKIP_JUDGMENT_CHECK=0
-ALLOW_ROUND_OVERFLOW=0
 while [[ $# -gt 0 ]]; do
   case "${1:-}" in
     --prepared-status-file)
       PREPARED_STATUS_FILE=1
-      shift
-      ;;
-    --skip-judgment-check)
-      SKIP_JUDGMENT_CHECK=1
-      shift
-      ;;
-    --allow-round-overflow)
-      ALLOW_ROUND_OVERFLOW=1
       shift
       ;;
     --detach=*)
@@ -49,8 +40,8 @@ case "$DETACH_MODE" in
     ;;
 esac
 
-if [[ $# -lt 3 ]]; then
-  echo "usage: $0 [--detach=auto|tmux|none] [--skip-judgment-check] [--allow-round-overflow] <runner: codex|claude|crush|opencode> <task-name> <round-number> [workdir]" >&2
+if [[ $# -lt 3 || $# -gt 4 ]]; then
+  echo "usage: $0 [--detach=auto|tmux|none] <runner: codex|claude|crush|opencode> <task-name> <round-number> [workdir]" >&2
   exit 2
 fi
 
@@ -67,8 +58,8 @@ if [[ ! "$TASK_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
 fi
 
 # ROUND 必须是正整数
-if [[ ! "$ROUND" =~ ^[1-9][0-9]*$ ]]; then
-  echo "invalid round-number: '$ROUND' (must be a positive integer)" >&2
+if [[ ! "$ROUND" =~ ^[123]$ ]]; then
+  echo "invalid round-number: '$ROUND' (allowed rounds: 1, 2, 3)" >&2
   exit 2
 fi
 
@@ -90,9 +81,13 @@ STATUS_FILE="$ROUND_DIR/agent-status.txt"
 ensure_git_exclude() {
   local git_dir exclude_file
 
-  git_dir="$(git -C "$WORKDIR" rev-parse --absolute-git-dir 2>/dev/null || true)"
+  git_dir="$(git -C "$WORKDIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
   if [[ -n "$git_dir" ]]; then
     exclude_file="$git_dir/info/exclude"
+    if [[ -L "$git_dir/info" || -L "$exclude_file" ]]; then
+      echo "Refusing a linked Git exclude path." >&2
+      exit 2
+    fi
     mkdir -p "$(dirname "$exclude_file")"
     if ! grep -qxF '.agent-loop/' "$exclude_file" 2>/dev/null; then
       echo '.agent-loop/' >> "$exclude_file"
@@ -125,105 +120,54 @@ case "$RUNNER" in
     ;;
 esac
 
-# Round-cap gate: 3 轮硬上限。超限时 controller 应在上层调整策略
-# （拆分 scope / 降低单轮深度 / escalate 给用户），不要盲目加轮数。
-# --allow-round-overflow 仅供调试与回归测试使用，日常流程不应依赖。
-# 注意：此 gate 不因 --prepared-status-file 而旁路——detach 模式下 child
-# 重跑 gate 与 parent 答案一致（ROUND 是纯参数），零成本换物理防御面。
-if (( ROUND > 3 )) && [[ "$ALLOW_ROUND_OVERFLOW" -eq 0 ]]; then
-  if [[ "$PREPARED_STATUS_FILE" -eq 1 && -f "$STATUS_FILE" ]]; then
-    write_status "error"
-  fi
-  echo "round-cap gate: multi-agent-loop 硬上限 3 轮，当前 round=$ROUND 超限。" >&2
-  echo "正当做法：在 controller 层调整策略——拆分 scope / 降低单轮深度 / escalate 给用户。" >&2
-  echo "仅调试/测试场景可用 --allow-round-overflow 绕过。" >&2
-  echo "详见 SKILL.md §「有界循环」终止条件。" >&2
+# No writer may claim a completed or linked round. The detached child
+# inherits an empty status created by the parent, never an existing result.
+if [[ -L "$WORKDIR/.agent-loop" || -L "$TASK_DIR" || -L "$PROMPT_FILE" || -L "$ROUND_DIR" || -L "$STATUS_FILE" || -L "$OUTPUT_FILE" || -L "$LOG_FILE" ]]; then
+  echo "Refusing linked round artifacts" >&2
   exit 2
 fi
-
-if [[ ! -f "$PROMPT_FILE" ]]; then
-  if [[ "$PREPARED_STATUS_FILE" -eq 1 && -f "$STATUS_FILE" ]]; then
-    write_status "error"
+if [[ "$PREPARED_STATUS_FILE" == 1 ]]; then
+  if [[ "$DETACH_MODE" != none || ! -f "$STATUS_FILE" || -s "$STATUS_FILE" || -e "$OUTPUT_FILE" || -e "$LOG_FILE" ]]; then
+    echo "Invalid detached round" >&2
+    exit 2
   fi
-  echo "agent-task.md not found: $PROMPT_FILE" >&2
-  echo "setup 阶段未完成——请先在 $TASK_DIR/ 下合成 agent-task.md 并通过 validate_task.sh 自检。" >&2
-  exit 2
+  # Exactly one child may take the reservation created for tmux.
+  rmdir "$ROUND_DIR/.awaiting-tmux" || exit 2
+  trap finalize_prelaunch_status EXIT
 fi
+prompt_protocol_validate_prompt_file "$PROMPT_FILE" || exit 2
 
-if ! prompt_protocol_validate_prompt_file "$PROMPT_FILE"; then
-  if [[ "$PREPARED_STATUS_FILE" -eq 1 && -f "$STATUS_FILE" ]]; then
-    write_status "error"
+# Enforce contiguous rounds, and require the controller's disposition
+# even when a completed round has lost its output.
+for ((i=1; i<ROUND; i++)); do
+  prior="$TASK_DIR/r$i"
+  if [[ -L "$prior" || -L "$prior/agent-status.txt" || ! -f "$prior/agent-status.txt" ]]; then
+    echo "Missing or linked prior status: r$i" >&2
+    exit 2
   fi
-  exit 2
-fi
-
-# Judgment gate: 启动新轮之前，同一 task-name 下所有已 done 的历史轮次必须
-# 各自有 agent-judgment.md（controller 逐条独立重评的产物）。这是 SKILL.md
-# §「controller 裁决与 judgment 文件」的物理门，用来对抗 autopilot Critical-fixing。
-# --skip-judgment-check 仅用于历史清理、自动化测试等非日常场景。
-# 注意：此 gate 不因 --prepared-status-file 而旁路——detach 模式下 child
-# 重跑 gate 与 parent 答案一致（其他轮次状态在 parent→child 期间不变），
-# 零成本换物理防御面，避免 --prepared-status-file 被当成隐藏绕过入口。
-if [[ "$SKIP_JUDGMENT_CHECK" -eq 0 ]]; then
-  missing_judgments=()
-  illegal_statuses=()
-  if [[ -d "$TASK_DIR" ]]; then
-    for existing_round_dir in "$TASK_DIR"/r*/; do
-      [[ -d "$existing_round_dir" ]] || continue
-      existing_round_name="$(basename "$existing_round_dir")"
-      # 跳过当前轮自身（允许同轮重跑清理后重新启动）
-      [[ "$existing_round_name" == "r$ROUND" ]] && continue
-      existing_status_file="${existing_round_dir}agent-status.txt"
-      existing_output_file="${existing_round_dir}agent-output.md"
-      existing_judgment_file="${existing_round_dir}agent-judgment.md"
-      [[ -f "$existing_status_file" ]] || continue
-      existing_status_content="$(< "$existing_status_file")"
-      # Status 白名单：agent-status.txt 由 runner 独占写入，合法值只有三个——
-      # ""（运行中）/ "done" / "error"。任何其他值意味着有人（通常是 controller
-      # 把它当成了"审查结论"字段）覆盖了这个文件。必须拒绝而不是跳过：用等值
-      # 判断代替白名单会让未知值静默绕过下面的 judgment gate，实测发生过。
-      case "$existing_status_content" in
-        ""|done|error) ;;
-        *) illegal_statuses+=("$existing_status_file: '$existing_status_content'") ;;
-      esac
-      if [[ -f "$existing_output_file" ]]; then
-        if [[ "$existing_status_content" == "done" && ( ! -s "$existing_judgment_file" ) ]]; then
-          missing_judgments+=("$existing_judgment_file")
-        fi
+  case "$(< "$prior/agent-status.txt")" in
+    done)
+      judgment="$prior/agent-judgment.md"
+      if [[ ! -f "$prior/agent-output.md" || ! -s "$prior/agent-output.md" || -L "$prior/agent-output.md" ||
+            ! -f "$judgment" || ! -s "$judgment" || -L "$judgment" ]] ||
+         ! awk '/^propagation-check:[[:space:]]*[^[:space:]]/ { checks++; line=NR }
+         /^loop-decision:/ { count++ } END {
+           exit !(checks == 1 && line == NR-1 && count == 1 && $0 ~ /^loop-decision: continue[[:space:]]+reason:[[:space:]]*[^[:space:]]/)
+         }' "$judgment"; then
+        echo "A completed round needs output and a continuing judgment: r$i" >&2
+        exit 2
       fi
-    done
-  fi
-  if (( ${#illegal_statuses[@]} > 0 )); then
-    if [[ "$PREPARED_STATUS_FILE" -eq 1 && -f "$STATUS_FILE" ]]; then
-      write_status "error"
-    fi
-    echo "status gate: prior rounds in '$TASK_NAME' contain illegal agent-status.txt values." >&2
-    echo "agent-status.txt is runner-owned; the only legal values are '' (running), 'done', 'error'." >&2
-    for f in "${illegal_statuses[@]}"; do
-      echo "  - $f" >&2
-    done
-    echo "The controller must NOT write this file. Record the review verdict on the" >&2
-    echo "'loop-decision:' line of agent-judgment.md instead (see SKILL.md §「文件所有权」)." >&2
-    echo "Fix: restore each file to 'done' or 'error' to match what actually happened," >&2
-    echo "then write the missing agent-judgment.md." >&2
+      ;;
+    error) ;;  # A failed attempt uses a round, but has no review to judge.
+    *) echo "Prior round r$i is active or has an invalid status" >&2; exit 2 ;;
+  esac
+done
+for ((i=ROUND+1; i<=3; i++)); do
+  if [[ -e "$TASK_DIR/r$i" ]]; then
+    echo "Cannot insert a round before an existing one" >&2
     exit 2
   fi
-  if (( ${#missing_judgments[@]} > 0 )); then
-    if [[ "$PREPARED_STATUS_FILE" -eq 1 && -f "$STATUS_FILE" ]]; then
-      write_status "error"
-    fi
-    echo "judgment gate: cannot launch new round while prior rounds in '$TASK_NAME' lack a controller judgment." >&2
-    echo "Missing judgment files:" >&2
-    for f in "${missing_judgments[@]}"; do
-      echo "  - $f" >&2
-    done
-    echo "Write one line per finding in each missing file, format:" >&2
-    echo "  [<id>] agent:<Severity> → controller:<Severity>  reason: <one-line justification>" >&2
-    echo "See SKILL.md §「controller 裁决与 judgment 文件」 for details." >&2
-    echo "Pass --skip-judgment-check to bypass (e.g., for historical cleanup)." >&2
-    exit 2
-  fi
-fi
+done
 
 if [[ "$DETACH_MODE" == "auto" ]]; then
   if command -v tmux >/dev/null 2>&1; then
@@ -240,27 +184,18 @@ if [[ "$DETACH_MODE" == "tmux" ]]; then
   fi
 
   if [[ -e "$OUTPUT_FILE" || -e "$LOG_FILE" || -e "$STATUS_FILE" ]]; then
-    echo "round $ROUND already has artifacts under $ROUND_DIR (use a new round-number or clean up first)" >&2
+    echo "round $ROUND already has artifacts under $ROUND_DIR" >&2
     exit 2
   fi
 
-  mkdir -p "$ROUND_DIR"
+  mkdir "$ROUND_DIR"
   : > "$STATUS_FILE"
   trap finalize_prelaunch_status EXIT
   ensure_git_exclude
+  mkdir "$ROUND_DIR/.awaiting-tmux"
 
   DETACH_SESSION="agent-loop-${TASK_NAME//[^a-zA-Z0-9_.-]/-}-r${ROUND}-$$"
-  # 透传 parent 上用户显式传入的 gate-bypass flag 到 child——否则 child 重跑 gate 时会
-  # 与 parent 判定不一致（parent 跳过、child 拦掉），导致推荐的 detach 模式下
-  # --skip-judgment-check / --allow-round-overflow 失效。
-  detach_args=("$SELF_PATH" "--prepared-status-file")
-  if [[ "$SKIP_JUDGMENT_CHECK" -eq 1 ]]; then
-    detach_args+=("--skip-judgment-check")
-  fi
-  if [[ "$ALLOW_ROUND_OVERFLOW" -eq 1 ]]; then
-    detach_args+=("--allow-round-overflow")
-  fi
-  detach_args+=("$RUNNER" "$TASK_NAME" "$ROUND" "$WORKDIR")
+  detach_args=("$SELF_PATH" "--prepared-status-file" "$RUNNER" "$TASK_NAME" "$ROUND" "$WORKDIR")
   DETACH_CMD="$(printf '%q ' "${detach_args[@]}")"
   if ! tmux new-session -d -s "$DETACH_SESSION" "cd $(printf '%q' "$WORKDIR") && exec ${DETACH_CMD% }"; then
     write_status "error"
@@ -271,24 +206,8 @@ if [[ "$DETACH_MODE" == "tmux" ]]; then
   exit 0
 fi
 
-mkdir -p "$ROUND_DIR"
-
-# 同一 round 只允许执行一次，避免后续轮次静默覆盖前一轮产物。
-if [[ "$PREPARED_STATUS_FILE" -eq 1 ]]; then
-  if [[ -e "$OUTPUT_FILE" || -e "$LOG_FILE" ]]; then
-    write_status "error"
-    echo "round $ROUND already has artifacts under $ROUND_DIR (use a new round-number or clean up first)" >&2
-    exit 2
-  fi
-  if [[ ! -f "$STATUS_FILE" ]]; then
-    echo "prepared status file missing for detached child: $STATUS_FILE" >&2
-    exit 2
-  fi
-else
-  if [[ -e "$OUTPUT_FILE" || -e "$LOG_FILE" || -e "$STATUS_FILE" ]]; then
-    echo "round $ROUND already has artifacts under $ROUND_DIR (use a new round-number or clean up first)" >&2
-    exit 2
-  fi
+if [[ "$PREPARED_STATUS_FILE" == 0 ]]; then
+  mkdir "$ROUND_DIR" || exit 2
   : > "$STATUS_FILE"
 fi
 
@@ -315,9 +234,11 @@ run_codex() {
   # 预清空输出文件，与 claude/crush/opencode 的 > 重定向行为对称
   : > "$OUTPUT_FILE"
   (
-    cd "$WORKDIR"
+    cd "$WORKDIR" || return 1
     codex exec \
-      --sandbox danger-full-access \
+      --sandbox read-only --ephemeral --no-subagents --disable multi_agent_v2 \
+      --disable apps --disable plugins --disable browser_use --disable in_app_browser \
+      -c 'approval_policy="never"' -c 'web_search="disabled"' \
       -C "$WORKDIR" \
       -o "$OUTPUT_FILE" \
       - < "$PROMPT_FILE"
@@ -326,56 +247,33 @@ run_codex() {
 
 run_claude() {
   (
-    cd "$WORKDIR"
-    claude -p --output-format text < "$PROMPT_FILE"
+    cd "$WORKDIR" || return 1
+    claude -p --restricted --permission-mode dontAsk --tools Read,Glob,Grep \
+      --strict-mcp-config --no-session-persistence --output-format text < "$PROMPT_FILE"
   ) > "$OUTPUT_FILE" 2> "$LOG_FILE"
 }
 
 run_crush() {
   (
-    cd "$WORKDIR"
+    cd "$WORKDIR" || return 1
     crush run -q -c "$WORKDIR" < "$PROMPT_FILE"
   ) > "$OUTPUT_FILE" 2> "$LOG_FILE"
 }
 
 run_opencode() {
   (
-    cd "$WORKDIR"
+    cd "$WORKDIR" || return 1
     opencode run < "$PROMPT_FILE"
   ) > "$OUTPUT_FILE" 2> "$LOG_FILE"
 }
 
-case "$RUNNER" in
-  codex)
-    if run_codex; then
-      write_status "done"
-      echo "done"
-      exit 0
-    fi
-    ;;
-  claude)
-    if run_claude; then
-      write_status "done"
-      echo "done"
-      exit 0
-    fi
-    ;;
-  crush)
-    if run_crush; then
-      write_status "done"
-      echo "done"
-      exit 0
-    fi
-    ;;
-  opencode)
-    if run_opencode; then
-      write_status "done"
-      echo "done"
-      exit 0
-    fi
-    ;;
-esac
-
+# Runner names have already been allowlisted. A successful CLI exit
+# without a response is a missing review, not a completed one.
+if "run_$RUNNER" && [[ -s "$OUTPUT_FILE" ]] && grep -q '[^[:space:]]' "$OUTPUT_FILE"; then
+  write_status "done"
+  echo "done"
+  exit 0
+fi
 write_status "error"
 echo "error"
 exit 1

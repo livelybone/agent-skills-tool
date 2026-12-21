@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Review all 21 skill packages together with their examples, prompts and execution paths. Keep routine guidance short and retain formal contracts only where applicable.
+- `spec-driven-dev` 7 requires a separate observation index to confirm delivery. An old three-argument invocation reports unknown. Content delegation no longer cancels an authorized independent review.
+- `multi-agent-loop` 4 requires the revised read-only prompt and a recorded decision to continue. Rounds are immutable and limited to three. The runner no longer accepts bypass flags.
+- `brainstorming` 2 requires explicit opt-in for non-loopback previews. New preview sessions handle their own stop requests without signaling a PID from an old file.
 - `spec-driven-dev` 6.0.0 supports solo delivery by default. `--auto` no longer requires a worker or stage files for routine work. Strict reviews and existing formal checkpoints retain their evidence requirements.
 - `modeling-first` 0.6.0, `test-design-and-implementation` 0.4.0 and `feature-implementation-from-spec` 0.4.0 reuse existing contracts and behavioral evidence. Formal handoffs retain traceability and review checks.
 - Clarify when to use each of the 21 shared skills. Project instructions may opt into `spec-driven-dev --auto` for defined delivery requests. Single-stage and read-only tasks retain their own scope.

@@ -2,7 +2,7 @@
 name: test-quality-gate
 description: 评估或配置 TypeScript 项目 CI 覆盖率、变异测试和阻断阈值。只问做法时给建议。编写具体场景、评审代码或验收业务另选对应技能。
 metadata:
-  version: 1.1.0
+  version: 1.2.0
   tags: [testing, ci, coverage, mutation-testing, typescript]
 ---
 
@@ -47,7 +47,7 @@ metadata:
 
 ## 按需查阅
 
-本地示例仅在对应技术栈与版本匹配时使用。
+示例中的数字与排除项仅供演示。先核对本项目的统计口径、授权和工具版本。
 [覆盖率](references/coverage-setup.md) · [Stryker](references/stryker-setup.md) ·
 [GitHub Actions 示例](references/ci-templates.md) · [阈值参考](references/thresholds.md)
 

@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const MAX_AUTOMATIC_REWORK = 2;
@@ -43,12 +43,31 @@ function readPolicy(checkpoint) {
   return { baseline, mode, scope, signals, history };
 }
 
-// A result from a different build, environment or working tree cannot decide this target, even if it failed.
-function assess(observation, target) {
-  if (!observation || observation.target !== target || !isText(observation.evidence)) return 'UNKNOWN';
-  if (/^(pass|fail|ok|通过|失败|不通过)$/i.test(observation.evidence.trim())) return 'UNKNOWN';
-  if (!['PASS', 'FAIL', 'UNKNOWN'].includes(observation.status)) throw new Error('Invalid observation status');
-  return observation.status;
+// The report can only cite a separately supplied record. A current negative
+// observation cannot disappear when the report cites a different entry.
+function validReading(value) {
+  return isText(value) && !/^(pass|fail|ok|通过|失败|不通过|未执行|未验证|未运行|未测试|skipped|not (run|tested|executed))$/i.test(value.trim());
+}
+
+function observationsForTarget(records, baseline, target) {
+  const valid = new Map();
+  const failures = new Set();
+  for (const [id, observation] of Object.entries(records ?? {})) {
+    if (!validReading(id) || observation?.baseline !== baseline || observation.target !== target ||
+        !validReading(observation.source) || !validReading(observation.observed) ||
+        !['review', 'replay', 'record', 'recompute'].includes(observation.method) ||
+        (observation.signal === null) !== (observation.method === 'review')) continue;
+    valid.set(id, observation);
+    if (observation.status === 'FAIL') failures.add(observation.signal);
+  }
+  return (claim, signal) => {
+    if (failures.has(signal)) return 'FAIL';
+    if (!claim || claim.target !== target || !validReading(claim.evidence)) return 'UNKNOWN';
+    if (!['PASS', 'FAIL', 'UNKNOWN'].includes(claim.status)) throw new Error('Invalid observation status');
+    const observation = valid.get(claim.evidence);
+    if (observation?.signal !== signal || observation.status !== 'PASS') return 'UNKNOWN';
+    return claim.status === 'PASS' ? 'PASS' : 'UNKNOWN';
+  };
 }
 
 function routeFailure(policy, cause) {
@@ -68,14 +87,18 @@ function routeFailure(policy, cause) {
 }
 
 /** Evaluate recorded evidence only. This command never authorizes a worker or changes the checkpoint. */
-export function decideDelivery(checkpoint, report, target) {
+export function decideDelivery(checkpoint, report, target, observations) {
   const policy = readPolicy(checkpoint);
   if (!isText(target)) throw new Error('A current delivery target is required');
   if (report?.baseline !== policy.baseline) return { status: 'UNKNOWN', action: 'collect', reason: 'stale-baseline' };
   const validation = report.validation ?? {};
   if (typeof validation !== 'object' || Array.isArray(validation)) throw new Error('Expected validation by signal ID');
-  const review = assess(report.review, target);
-  const results = policy.signals.map(id => [id, assess(Object.hasOwn(validation, id) ? validation[id] : null, target)]);
+  if (observations != null && (typeof observations !== 'object' || Array.isArray(observations))) {
+    throw new Error('Expected a separate observation index by evidence ID');
+  }
+  const evaluate = observationsForTarget(observations, policy.baseline, target);
+  const review = evaluate(report.review, null);
+  const results = policy.signals.map(id => [id, evaluate(Object.hasOwn(validation, id) ? validation[id] : null, id)]);
   const unexpected = Object.keys(validation).filter(id => !policy.signals.includes(id));
   const checks = { review, validation: Object.fromEntries(results), unexpected };
   const statuses = [review, ...results.map(([, status]) => status)];
@@ -87,14 +110,22 @@ export function decideDelivery(checkpoint, report, target) {
 }
 
 function main(args) {
-  if (args.length !== 3) throw new Error('Usage: node check-delivery.mjs <checkpoint> <report> <current-target>');
-  const [checkpoint, report, target] = args;
-  const result = decideDelivery(readFileSync(checkpoint, 'utf8'), JSON.parse(readFileSync(report, 'utf8')), target);
+  if (args.length < 3 || args.length > 4) {
+    throw new Error('Usage: node check-delivery.mjs <checkpoint> <report> <current-target> [observation-index]');
+  }
+  const [checkpoint, report, target, index] = args;
+  if (index) {
+    const a = statSync(index, { bigint: true });
+    const b = statSync(report, { bigint: true });
+    if (a.dev === b.dev && a.ino === b.ino) throw new Error('Report cannot certify itself');
+  }
+  const records = index ? JSON.parse(readFileSync(index, 'utf8')) : undefined;
+  const result = decideDelivery(readFileSync(checkpoint, 'utf8'), JSON.parse(readFileSync(report, 'utf8')), target, records);
   console.log(JSON.stringify(result));
   if (result.status !== 'PASS') process.exitCode = result.action === 'rework' ? 2 : 3;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+if (process.argv[1] && process.argv[1] !== '-' && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
     main(process.argv.slice(2));
   } catch (error) {
