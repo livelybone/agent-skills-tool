@@ -1,4 +1,6 @@
-# Epic 工作流
+# 正式编排中的 Epic
+
+使用前先核对 [Epic gate](../SKILL.md#epic-gate)。各模块独立验收，是否可以派工按主控当次授权判断。
 
 Epic 场景下，`spec-driven-dev` 先负责多单元建模和 plan，再按 plan 依赖顺序把每个模块
 独立跑 tech-spec → test → implementation 内容序列。内容阶段的审查由各 worker 执行，

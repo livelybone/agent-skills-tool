@@ -218,8 +218,6 @@ Transitions:
   shipped → completed    guard: delivery confirmed  action: close order
 ```
 
-每个可选章节 ≤ 30 行。
-
 </details>
 
 <details>
@@ -238,8 +236,6 @@ Steps:
   4. create_order        → fail: rollback(refund, release_stock)
 Concurrency: none
 ```
-
-每个可选章节 ≤ 30 行。
 
 </details>
 
@@ -266,8 +262,6 @@ Concurrency: none
 
 - `upstream-ref: docs/models/components/business-shared.md#Component.StatusCard` — 本单元作为消费方使用
 - `upstream-ref: docs/models/components/overlay.md#Component.Modal` — 通用组件引用
-
-每个可选章节 ≤ 30 行。
 
 </details>
 
@@ -307,8 +301,6 @@ Order.cancel() → Order | Error
 <!-- anchor: Ambiguity.Order.2 -->
 - **取消订单是软删除还是状态置 cancelled？** — 当前裁决：状态置 cancelled，记录不删除 — 升级理由：不可逆决策候选（若用户后续要求物理清理则升级 ADR）
 
-每个可选章节 ≤ 30 行。
-
 </details>
 
 <details>
@@ -324,7 +316,5 @@ Order.cancel() → Order | Error
 
 <!-- anchor: AntiConvention.Order.1 -->
 - **`Order.status = 'completed'` 在本项目表示"已结算"，而非"已发货完成"** — "已发货完成"字段：`Order.shippedAt !== null && Order.deliveredAt !== null` — 历史原因：早期与财务系统对齐
-
-每个可选章节 ≤ 30 行。
 
 </details>

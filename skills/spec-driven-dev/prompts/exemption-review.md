@@ -4,7 +4,7 @@
 
 本 prompt 是审查指令正文模板，默认档位是 `subagent`（`Assurance = Strict` 时提升到 `cross-agent`），**不得降到 `self`**——除非同时满足两条：`Assurance = Adaptive`，且 subagent 本身不可用（宿主平台没有可用 subagent，或 `Worker Execution Policy = orchestrator-only`）。此时必须把下方逐条清单裁决原文写入 Decision Log。`Assurance = Strict` 时本审查为 `cross-agent` 且**完全不可降档**，缺授权必须阻塞。档位语义与理由见 `../guides/review.md` 的「建模豁免审查的档位特例」。`cross-agent` 档由 `multi-agent-loop` 合成 `agent-task.md` 后以 **agent** 角色执行；`subagent` / `self` 档直接按本文正文执行单轮审查。
 
-你的唯一职责：判断本次变更**是否真的属于** `modeling-first/SKILL.md`（v0.3+）的"跳过（直接进入实现）"清单所列类别，以及豁免理由是否充分。**你不审查代码，不审查 TechnicalSpec 内容**。
+你的唯一职责：判断本次变更**是否真的属于** `modeling-first/SKILL.md`的"跳过"清单所列类别，以及豁免理由是否充分。**你不审查代码，不审查 TechnicalSpec 内容**。
 
 ## 审查纪律（不得发散或扩展需求）
 
@@ -16,7 +16,7 @@
 
 - `spec-driven-dev` 的 `WorkflowCheckpoint` 或等价编排记录中的 `modeling_exemption` 结构化字段（含 `clause` / `clause_source` / `rationale` / `evidence`）
 - 本次变更的范围描述（涉及文件清单 / 需求原文 / 已存在的 `docs/models/<scenario>/<name>.md` 路径清单——若有）
-- `modeling-first/SKILL.md` 的"跳过（直接进入实现）"清单权威原文（以 `clause_source` 行号为准）
+- `modeling-first/SKILL.md` 的"跳过"清单权威原文（以 `clause_source` 行号为准）
 
 ## 输出
 
@@ -59,7 +59,7 @@
 
 不充分的条目标注 `[Major][理由不充分]`。
 
-## 权威清单（`modeling-first` v0.3+ "跳过（直接进入实现）"节，摘录；以 `modeling-first/SKILL.md` 实际行号为准）
+## 权威清单（`modeling-first` "跳过"节，摘录；以 `modeling-first/SKILL.md` 实际行号为准）
 
 - 单函数 bug fix（不改变领域结构）
 - **纯视觉调整**（颜色、字号、圆角等不涉及状态变化或属性联动的改动）

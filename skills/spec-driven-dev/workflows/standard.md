@@ -1,26 +1,18 @@
-# Standard 模式工作流
+# 正式编排中的 Standard
 
-Standard 是人工交互策略：在关键 gate 处等待确认。它不代表严格审查强度；Review
-强度由 Assurance、Complexity 与 Risk 决定。
-
-## 模式语义
-
-- Standard 不改变 10 步阶段顺序，也不隐含 Assurance = Strict。
-- Standard 在 Intake 阶段必须确认 `Worker Execution Policy` 与 `Review Runner Policy`。
-- `Worker Execution Policy = subagent-allowed` 时，内容阶段按正常 Stage Worker 协议委派；`orchestrator-only` 时，只能在本文件明确允许 inline 的场景内由 Orchestrator 执行，否则停为 blocker 或升级给用户。
-- `Review Runner Policy = cross-agent-allowed` 时，审查可使用 `cross-agent` 档；`manual-only` 时按 `guides/review.md` 降为 `subagent`。
-- 内容阶段的审查由 worker 执行，Orchestrator 只派发 `StageHandoff.Review Executor` 档位并从
-  `StageResult` 登记结果。档位派生规则见 `guides/review.md`。
-- `skipped` 不是合法值；每个内容阶段都必须有审查记录，最低档是 `self`。
-- 关键人工 gate 必须把用户裁决写入 `DecisionLog`，并把可续接事实并入 `WorkflowCheckpoint.Context Summary`。
+只在[入口路由](../SKILL.md#入口路由)要求正式编排时使用。Standard 在下表的关键节点保留人工确认。
+Auto 共用交接和校验，等待条件由 [Auto](auto.md) 决定。二者都不改变审核强度或扩大权限。
 
 ## 内容阶段执行协议
 
-内容阶段均遵循 `SKILL.md` 的 orchestration contract：Orchestrator 写 `StageHandoff`，Stage Worker 产出 artifact + `StageResult`，Orchestrator 读取二者判断 gate。
+主控核实当前授权，记录 `Worker Execution Policy` 与 `Review Runner Policy`。主控负责向用户澄清，
+可自行整理结果。内容由当前执行者完成，或在确实需要且已获准时委派。`orchestrator-only` 时不派原生子代理。
+若用户或项目明确要求独立执行，不得改成主控自做。
 
-Clarify If Needed 是例外：Orchestrator 直接与用户交互。用户回答后，简单澄清由 Orchestrator inline 产出 `ClarifiedRequirement` + `StageResult`；复杂澄清在 `Worker Execution Policy = subagent-allowed` 时写 `StageHandoff` 委派 `requirements-clarification` subagent 整理，否则停为 blocker 或要求用户授权。
-
-Inline 规则：Trivial 阶段可 inline，但必须满足三项留痕：Decision Log 写明 inline 原因、产出等价 `StageResult` 摘要、checkpoint 记录 artifact 与 stage result。Simple 阶段默认使用 Stage Worker；只有单问题澄清、无正式下游 artifact、且不会进入后续 worker 链路时才可 inline。Medium / Complex 阶段必须使用 Stage Worker；若 `Worker Execution Policy = orchestrator-only` 或宿主平台没有可用 subagent，只能停为 blocker 或要求用户授权，不得静默降级为 Orchestrator inline。
+按[编排契约](../SKILL.md#编排契约)先写 `StageHandoff`，包括预期产物与 `Review Executor`。
+内容执行者按对应技能的正式要求产出成果与 `StageResult`。自行生产也要遵守相同审查与登记要求。
+审查由[审查规则](../guides/review.md)派定，授权与资源不足时只允许有依据的档位调整。
+Strict 和 Epic Plan Review 必须使用 `cross-agent`，缺少执行条件时报告阻塞。记录人工裁决和可续接事实。
 
 ## 人工 Gate Overlay
 
@@ -33,16 +25,7 @@ Inline 规则：Trivial 阶段可 inline，但必须满足三项留痕：Decisio
 | `test-design-and-implementation` | 确认关键规则、主流程、危险边界都被转换成测试约束，且 worker 已完成场景审查 + 测试代码审查 + 交接就绪度自检 | 测试阶段暴露 spec 语义缺口时，worker 上报 `blocked-upstream`，Orchestrator 回到 tech spec |
 | `feature-implementation` | 确认交付与 scope 对齐，未偷偷扩写流程外语义 | spec / test / model 语义冲突时，回到最上游真实冲突点 |
 
-## Review Overlay
-
-档位派生、降档、prompt 归属、失败回退和 checkpoint 更新规则见 `guides/review.md`。档位
-取决于 Assurance、Complexity 与 Risk，而不是 Interaction。
-
-若 `Review Runner Policy = manual-only`，Orchestrator 不得使用 `cross-agent` 档；命中该档的
-阶段降为 `subagent`。**不可降档的有两项**——`Assurance = Strict` 的所有阶段与 Epic Plan
-Review——缺少授权时必须记录为 `blocked:<reason>` 或升级给用户，不得改写档位蒙混过关。
-Strict 不可降档的理由：用户显式索要最高强度，静默降到 `subagent` 等于交付一个名义上
-Strict、实际不是的 workflow。
+## 记录与回退
 
 每个内容阶段完成后必须同时：
 

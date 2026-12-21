@@ -78,7 +78,7 @@
 - 本单元通过 `upstream-ref` 引用的其他单元锚点是否真实存在？
 - 共享的业务实体是否被正确引用（而非重定义）？
 - 共享的业务组件是否放在 `components/business-shared.md` 或对应 `components/<family>.md` 中？
-- 发现被引用单元的错误 → 标注 `[Major][跨单元不一致]`，指出是哪个单元的哪个锚点。**审查员只报告，不裁决处置方式**：处置由调用方按 `SKILL.md` Step 8 的 findings 分流处理——错误在本次产出的建模单元内（含本次同批产出的其他单元）→ 自行修复；错在需求本身 → `blocked-upstream` + `Upstream Blocker: clarification + <reason>`；被引用单元不属本次产出范围（历史建模文件）→ 同样按 `blocked-upstream` 上报，不得顺手改他人产物
+- 发现被引用单元的错误 → 标注 `[Major][跨单元不一致]`，指出是哪个单元的哪个锚点。**审查员只报告，不裁决处置方式**：处置由调用方按 `SKILL.md` 中「正式交接」的责任边界处理——错误在本次产出的建模单元内（含本次同批产出的其他单元）→ 自行修复；错在需求本身 → `blocked-upstream` + `Upstream Blocker: clarification + <reason>`；被引用单元不属本次产出范围（历史建模文件）→ 同样按 `blocked-upstream` 上报，不得顺手改他人产物
 
 ### 7. 漂移对齐（增量建模时适用）
 

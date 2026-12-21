@@ -32,10 +32,9 @@ agent-skills-tool -r my-skill /path/to/project
 
 传入的路径（或 `--subdir` 指向的目录）根部若没有 `SKILL.md`，工具会扫描其一层子目录，把每个含 `SKILL.md` 的子目录都当作一个 skill 安装。冲突处理与单个安装相同（`--force`、`--merge` 会作用到批量中的每一个）。
 
-单独安装 [spec-driven-dev](skills/spec-driven-dev/SKILL.md) 时，第 10 步还需要同级的
-[code-review](skills/code-review/SKILL.md) 和 [validation](skills/validation/SKILL.md)。
-两者也可独立做代码评审与业务验收。[交付规则](skills/spec-driven-dev/guides/delivery.md)
-说明了如何核对版本、处理缺证和恢复返工。只有可选的重复扫描依赖本地 jscpd 4 或 5。
+[spec-driven-dev](skills/spec-driven-dev/SKILL.md) 默认允许单人交付，按需使用同级技能。
+[代码评审](skills/code-review/SKILL.md)和[业务验收](skills/validation/SKILL.md)可分别执行。
+只有可选的重复扫描依赖本地 jscpd 4 或 5。
 
 ### 按任务选用技能
 
@@ -44,13 +43,18 @@ agent-skills-tool -r my-skill /path/to/project
 单独诊断用 [debugging](skills/debugging/SKILL.md)，审改动用 [code-review](skills/code-review/SKILL.md)，
 验收用户结果用 [validation](skills/validation/SKILL.md)。只要一个阶段就停在该阶段。
 
-需要自然语言触发完整开发时，可在可信项目指令或 Bot Soul 里写明适用条件，例如
+需要自然语言触发端到端开发时，可在可信项目指令或 Bot Soul 里写明适用条件，例如
 
 > 用户要求把新功能从设计做到实现验收时，调用 `spec-driven-dev --auto`。
 > 只读咨询、单阶段工作和小修复沿用各自流程。
 
 未配置时需显式要求执行。[自动推进](skills/spec-driven-dev/SKILL.md#入口路由) 不授予派工、
-上传、推送或部署权限。需要独立执行者却缺少许可时会按审查规则降档或报告阻塞。
+上传、推送或部署权限。默认复用已有规格、测试和验收样例，不为流程补建文档或重写测试。
+明确要求独立审查时，缺少授权或执行条件就报告阻塞。
+
+`--strict`、明确的整套审计要求或已有正式检查点进入[正式编排](skills/spec-driven-dev/SKILL.md#编排契约)。
+请同时安装所用的阶段技能、`code-review` 和 `validation`。Strict 还需获准使用 `multi-agent-loop` 做独立审查。
+[交付规则](skills/spec-driven-dev/guides/delivery.md)说明第 10 步如何核对版本、处理缺证与恢复返工。
 
 [figma-export](skills/figma-export/SKILL.md) 仅处理本次选中并成功下载的资源。
 只导出时调用 `export.sh` 的前三个参数。第四个参数会启用外部压缩，只有获准向

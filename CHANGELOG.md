@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- `spec-driven-dev` 6.0.0 supports solo delivery by default. `--auto` no longer requires a worker or stage files for routine work. Strict reviews and existing formal checkpoints retain their evidence requirements.
+- `modeling-first` 0.6.0, `test-design-and-implementation` 0.4.0 and `feature-implementation-from-spec` 0.4.0 reuse existing contracts and behavioral evidence. Formal handoffs retain traceability and review checks.
 - Clarify when to use each of the 21 shared skills. Project instructions may opt into `spec-driven-dev --auto` for defined delivery requests. Single-stage and read-only tasks retain their own scope.
 - Distinguish expected failures from passing controls in pre-implementation tests. Separate code review from user acceptance, and keep delegation subject to the host's permissions.
 - Limit Figma export and optional compression to the selected files from the current run. Correct Tinify's JPEG background transform and keep private URLs and service error bodies out of logs.
