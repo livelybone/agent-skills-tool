@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- `code-review` 0.5.0 asks reviewers of deduplication, idempotency or retry changes to establish identity from the contract, then check both a repeat of the same event and two distinct events with otherwise equal fields.
 - Review all 21 skill packages together with their examples, prompts and execution paths. Keep routine guidance short and retain formal contracts only where applicable.
 - `spec-driven-dev` 7 requires a separate observation index to confirm delivery. An old three-argument invocation reports unknown. Content delegation no longer cancels an authorized independent review.
 - `multi-agent-loop` 4 requires the revised read-only prompt and a recorded decision to continue. Rounds are immutable and limited to three. The runner no longer accepts bypass flags.
